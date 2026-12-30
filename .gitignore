@@ -1,0 +1,31 @@
+# Compilación de Cargo y de la web
+/target/
+/mutants.out*/
+node_modules/
+/web/dist/
+/web/src/wasm/
+
+# Entrenamientos locales: solo se suben a mano las políticas que usa la demo
+/runs/
+
+# Entorno de Python del contraste con MuJoCo
+.venv/
+__pycache__/
+
+# Configuración de editor / SO
+.vscode/
+.idea/
+.DS_Store
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Archivos de contexto para el asistente de IA (nunca se suben al repo)
+AGENTS.md
+CLAUDE.md
+START_HERE.md
+
+# Notas internas de handoff (nunca en git)
+PROGRESS.md
