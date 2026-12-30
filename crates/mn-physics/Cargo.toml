@@ -1,0 +1,20 @@
+[package]
+name = "mn-physics"
+description = "How a robot moves under the forces it receives"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+mn-math.workspace = true
+mn-model.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
