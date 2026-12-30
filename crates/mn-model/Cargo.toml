@@ -1,0 +1,19 @@
+[package]
+name = "mn-model"
+description = "Robots as trees of rigid links, checked when they are built"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+mn-math.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

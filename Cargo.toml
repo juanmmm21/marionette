@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/mn-math"]
+members = ["crates/mn-math", "crates/mn-model"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ repository = "https://github.com/juanmmm21/marionette"
 publish = false
 
 [workspace.dependencies]
+mn-math = { path = "crates/mn-math" }
 proptest = "1"
 thiserror = "2"
 
