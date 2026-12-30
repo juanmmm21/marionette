@@ -234,3 +234,15 @@ fn bodies_with_bad_numbers_are_rejected() {
         );
     }
 }
+
+#[test]
+fn a_pose_is_finite_only_if_both_halves_are() {
+    let turned = Rotation::from_axis_angle(UnitVec3::X, 1.0);
+    let broken = Rotation::from_axis_angle(UnitVec3::X, f64::NAN);
+    let far = Vec3::new(0.0, f64::INFINITY, 0.0);
+    assert!(turned.is_finite());
+    assert!(!broken.is_finite());
+    assert!(Transform::new(turned, Vec3::X).is_finite());
+    assert!(!Transform::new(broken, Vec3::X).is_finite());
+    assert!(!Transform::new(turned, far).is_finite());
+}

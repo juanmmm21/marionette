@@ -30,6 +30,12 @@ impl Rotation {
         self.0
     }
 
+    /// Solo deja de serlo si el ángulo con que se hizo no lo era.
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.0.rows.into_iter().all(Vec3::is_finite)
+    }
+
     #[must_use]
     pub fn inverse(self) -> Self {
         Self(self.0.transpose())

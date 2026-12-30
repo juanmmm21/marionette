@@ -22,6 +22,11 @@ impl Transform {
         }
     }
 
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.rotation.is_finite() && self.translation.is_finite()
+    }
+
     /// Pose del padre vista desde el hijo.
     #[must_use]
     pub fn inverse(self) -> Self {
