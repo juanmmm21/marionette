@@ -18,6 +18,31 @@ impl Mat3 {
         }
     }
 
+    /// La matriz que hace `vector × `.
+    #[must_use]
+    pub const fn cross_product(vector: Vec3) -> Self {
+        let Vec3 { x, y, z } = vector;
+        Self::from_rows(
+            Vec3::new(0.0, -z, y),
+            Vec3::new(z, 0.0, -x),
+            Vec3::new(-y, x, 0.0),
+        )
+    }
+
+    /// `(self + selfᵀ) / 2`.
+    #[must_use]
+    pub fn symmetric_part(self) -> SymMat3 {
+        let [a, b, c] = self.rows;
+        SymMat3 {
+            xx: a.x,
+            yy: b.y,
+            zz: c.z,
+            xy: 0.5 * (a.y + b.x),
+            xz: 0.5 * (a.z + c.x),
+            yz: 0.5 * (b.z + c.y),
+        }
+    }
+
     #[must_use]
     pub fn transpose(self) -> Self {
         let [a, b, c] = self.rows;
@@ -33,6 +58,14 @@ impl Mat3 {
     pub fn transpose_mul(self, vector: Vec3) -> Vec3 {
         let [a, b, c] = self.rows;
         a * vector.x + b * vector.y + c * vector.z
+    }
+}
+
+impl Add for Mat3 {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        let ([a, b, c], [d, e, f]) = (self.rows, other.rows);
+        Self::from_rows(a + d, b + e, c + f)
     }
 }
 

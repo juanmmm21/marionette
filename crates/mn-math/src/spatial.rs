@@ -25,6 +25,11 @@ macro_rules! impl_linear_space {
             pub const fn new(angular: Vec3, linear: Vec3) -> Self {
                 Self { angular, linear }
             }
+
+            #[must_use]
+            pub fn is_finite(self) -> bool {
+                self.angular.is_finite() && self.linear.is_finite()
+            }
         }
 
         impl Add for $vector {

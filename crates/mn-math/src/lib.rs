@@ -21,6 +21,7 @@
 //! - **Aceleraciones:** espaciales, la derivada de la velocidad espacial. La que mediría un
 //!   acelerómetro en el origen, sin contar la gravedad, es `a + ω × v`.
 
+mod articulated;
 mod error;
 mod inertia;
 mod matrix;
@@ -29,6 +30,7 @@ mod spatial;
 mod transform;
 mod vector;
 
+pub use articulated::ArticulatedInertia;
 pub use error::MathError;
 pub use inertia::RigidInertia;
 pub use matrix::{Mat3, SymMat3};
