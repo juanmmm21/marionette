@@ -1,0 +1,18 @@
+[package]
+name = "mn-math"
+description = "Spatial algebra for articulated bodies: motions, forces, transforms and inertias"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
