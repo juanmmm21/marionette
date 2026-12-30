@@ -20,3 +20,13 @@
 //!   `m ×* f = (ω × n + v × f, ω × f)`. Dan cómo cambia un vector que viaja pegado a un cuerpo.
 //! - **Aceleraciones:** espaciales, la derivada de la velocidad espacial. La que mediría un
 //!   acelerómetro en el origen, sin contar la gravedad, es `a + ω × v`.
+
+mod error;
+mod matrix;
+mod rotation;
+mod vector;
+
+pub use error::MathError;
+pub use matrix::{Mat3, SymMat3};
+pub use rotation::{Rotation, UnitQuat};
+pub use vector::{UnitVec3, Vec3};
