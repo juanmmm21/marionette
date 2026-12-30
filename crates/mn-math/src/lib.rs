@@ -22,11 +22,17 @@
 //!   acelerómetro en el origen, sin contar la gravedad, es `a + ω × v`.
 
 mod error;
+mod inertia;
 mod matrix;
 mod rotation;
+mod spatial;
+mod transform;
 mod vector;
 
 pub use error::MathError;
+pub use inertia::RigidInertia;
 pub use matrix::{Mat3, SymMat3};
 pub use rotation::{Rotation, UnitQuat};
+pub use spatial::{ForceVec, MotionVec};
+pub use transform::Transform;
 pub use vector::{UnitVec3, Vec3};
