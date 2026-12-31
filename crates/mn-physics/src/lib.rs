@@ -9,9 +9,12 @@
 //! [`Simulation`] avanza en el tiempo a pasos iguales (ADR 0007), con lo que frena y mueve a cada
 //! articulación (ADR 0008).
 //!
+//! [`collide`] y [`collide_plane`] dicen dónde se tocan dos formas (ADR 0009).
+//!
 //! Todo va con las convenciones de `mn-math`. Qué significan la base, la gravedad y las fuerzas de
 //! fuera está en el ADR 0006.
 
+mod collision;
 mod dynamics;
 mod error;
 mod factor;
@@ -20,6 +23,7 @@ mod mass_matrix;
 mod quantities;
 mod simulation;
 
+pub use collision::{Contact, Manifold, collide, collide_plane};
 pub use dynamics::Dynamics;
 pub use error::{DynamicsError, SimulationError};
 pub use joint::{Command, JointPhysics, Motor};
