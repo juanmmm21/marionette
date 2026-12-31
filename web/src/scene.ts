@@ -11,6 +11,7 @@ import {
   LineSegments,
   Float32BufferAttribute,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
@@ -26,6 +27,9 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { Arrows } from './arrows';
+import { Hand, type Grip } from './hand';
+
 /** Los colores que dependen del tema. Los demás son iguales en los dos. */
 interface Palette {
   paper: string;
@@ -37,10 +41,17 @@ interface Palette {
 const LIGHT: Palette = { paper: '#f1f0ea', body: '#1d1d1f', line: '#cfcec6', shadow: 0.2 };
 const DARK: Palette = { paper: '#121212', body: '#e9e8e1', line: '#4a4a47', shadow: 0.55 };
 const LIME = '#c5f135';
+const PINK = '#ff4f9a';
 
 /** Cuántos números trae cada forma y cada pose desde el motor. */
 const SHAPE = 4;
 const POSE = 12;
+
+/** Lo que tarda la cámara en acercarse a donde se ha ido el robot, en segundos. */
+const FOLLOW = 0.35;
+/** Metros que se dejan pasar: seguir cada temblor marea. */
+const SLACK = 0.002;
+const CELL = 0.1;
 
 /** Dibuja lo que dice el motor. No sabe nada de física: recibe formas y poses. */
 export class RobotView {
@@ -56,9 +67,21 @@ export class RobotView {
   private readonly lines = new LineBasicMaterial({ transparent: true, vertexColors: true });
   private readonly theme = window.matchMedia('(prefers-color-scheme: dark)');
   private readonly canvas: HTMLCanvasElement;
+  private readonly arrows = new Arrows(PINK);
+  private readonly hand: Hand;
+  /** Del punto agarrado a la mano. */
+  private readonly string = new Mesh(
+    new CylinderGeometry(0.0025, 0.0025, 1, 10).translate(0, 0.5, 0),
+    new MeshBasicMaterial({ depthTest: false, transparent: true }),
+  );
+  /** Lo que va con el robot: el suelo que se ve, la luz y su sombra. */
+  private readonly ground = new Group();
+  /** Dónde está el robot y hasta dónde lo ha seguido la cámara, sobre el suelo. */
+  private readonly place = new Vector3();
+  private readonly followed = new Vector3();
   private stale = true;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, grip: Grip) {
     this.canvas = canvas;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
@@ -66,6 +89,13 @@ export class RobotView {
 
     // El motor tiene la Z hacia arriba.
     this.camera.up.set(0, 0, 1);
+    this.hand = new Hand(
+      canvas,
+      this.camera,
+      () => this.robot.children as Mesh[],
+      grip,
+      (free) => (this.controls.enabled = free),
+    );
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.minDistance = 0.25;
@@ -88,7 +118,11 @@ export class RobotView {
 
     const floor = new Mesh(new PlaneGeometry(40, 40), this.shade);
     floor.receiveShadow = true;
-    this.scene.add(floor, this.grid(), this.robot, this.sun, this.sun.target);
+    this.ground.add(floor, this.grid(), this.sun, this.sun.target);
+    this.scene.add(this.ground, this.robot);
+    this.string.visible = false;
+    this.string.renderOrder = 1;
+    this.scene.add(this.arrows, this.string);
     this.scene.add(new HemisphereLight('#ffffff', '#b9b7ad', 1.9));
 
     this.theme.addEventListener('change', () => this.paint());
@@ -103,6 +137,7 @@ export class RobotView {
       if (child instanceof Mesh) (child.geometry as BufferGeometry).dispose();
     }
     this.robot.clear();
+    this.hand.drop();
     for (let i = 0; i < shapes.length; i += SHAPE) {
       const [kind = 0, a = 0, b = 0, c = 0] = shapes.subarray(i, i + SHAPE);
       const mesh = new Mesh(geometry(kind, a, b, c), kind === 3 ? this.joint : this.body);
@@ -112,6 +147,7 @@ export class RobotView {
       this.robot.add(mesh);
     }
     this.move(poses);
+    this.followed.copy(this.place);
     this.frame();
   }
 
@@ -129,15 +165,59 @@ export class RobotView {
       );
       mesh.matrixWorldNeedsUpdate = true;
     });
+    // La primera forma es la base, o lo que lleva encima.
+    this.place.set(poses[9] ?? 0, poses[10] ?? 0, 0);
     this.invalidate();
   }
 
+  /** Las fuerzas de los contactos: seis números por cada una, o ninguno para no enseñarlas. */
+  showForces(contacts: Float32Array): void {
+    this.arrows.show(contacts);
+    this.invalidate();
+  }
+
+  /** Une el punto agarrado con la mano. Sin punto, no enseña nada. */
+  showString(point: Float32Array, target: Vector3 | undefined): void {
+    this.string.visible = point.length === 3 && target !== undefined;
+    if (!this.string.visible || !target) return;
+    this.string.position.fromArray(point);
+    const span = target.clone().sub(this.string.position);
+    const length = Math.max(span.length(), 1e-4);
+    this.string.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), span.divideScalar(length));
+    this.string.scale.set(1, length, 1);
+    this.invalidate();
+  }
+
+  /** Hacia dónde mira la cámara, sin contar si sube o baja. */
+  ahead(): Vector3 {
+    return this.camera.getWorldDirection(new Vector3()).setZ(0).normalize();
+  }
+
   /** Pinta si algo ha cambiado desde la última vez. */
-  render(): void {
+  render(elapsed: number): void {
+    this.follow(elapsed);
     this.controls.update();
     if (!this.stale) return;
     this.stale = false;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private follow(elapsed: number): void {
+    const away = this.place.clone().sub(this.followed);
+    // Con el robot en la mano, mover la cámara movería también la mano.
+    if (this.hand.busy || away.length() < SLACK) return;
+    away.multiplyScalar(1 - Math.exp(-elapsed / FOLLOW));
+    this.followed.add(away);
+    this.controls.target.add(away);
+    this.camera.position.add(away);
+    this.settle();
+    this.invalidate();
+  }
+
+  /** Pone el suelo bajo el robot, a saltos de un cuadro para que no parezca que se mueve. */
+  private settle(): void {
+    const { x, y } = this.followed;
+    this.ground.position.set(Math.round(x / CELL) * CELL, Math.round(y / CELL) * CELL, 0);
   }
 
   private invalidate(): void {
@@ -160,8 +240,8 @@ export class RobotView {
     this.camera.position
       .copy(center)
       .addScaledVector(new Vector3(0.72, -1, 0.42).normalize(), distance);
-    this.sun.target.position.set(center.x, center.y, 0);
-    this.sun.position.set(center.x - 0.9, center.y - 0.7, 2.4);
+    this.sun.position.set(-0.9, -0.7, 2.4);
+    this.settle();
     this.controls.update();
     this.invalidate();
   }
@@ -181,6 +261,7 @@ export class RobotView {
     this.scene.background = new Color(palette.paper);
     this.body.color.set(palette.body);
     this.lines.color.set(palette.line);
+    this.string.material.color.set(palette.body);
     this.shade.opacity = palette.shadow;
     this.invalidate();
   }
@@ -188,7 +269,6 @@ export class RobotView {
   /** Cuadros de diez centímetros que se pierden a lo lejos, para tener idea del tamaño. */
   private grid(): LineSegments {
     const reach = 2.4;
-    const cell = 0.1;
     const points: number[] = [];
     const colors: number[] = [];
     const add = (x: number, y: number): void => {
@@ -196,13 +276,13 @@ export class RobotView {
       const fade = Math.max(0, 1 - Math.hypot(x, y) / reach) ** 1.5;
       colors.push(1, 1, 1, fade);
     };
-    const count = Math.round(reach / cell);
+    const count = Math.round(reach / CELL);
     for (let i = -count; i <= count; i++) {
       for (let j = -count; j < count; j++) {
-        add(i * cell, j * cell);
-        add(i * cell, (j + 1) * cell);
-        add(j * cell, i * cell);
-        add((j + 1) * cell, i * cell);
+        add(i * CELL, j * CELL);
+        add(i * CELL, (j + 1) * CELL);
+        add(j * CELL, i * CELL);
+        add((j + 1) * CELL, i * CELL);
       }
     }
     const lines = new BufferGeometry();

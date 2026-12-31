@@ -80,10 +80,14 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
+  cursor: move;
+}
+
+#view[data-hand='open'] {
   cursor: grab;
 }
 
-#view:active {
+#view[data-hand='closed'] {
   cursor: grabbing;
 }
 
@@ -110,7 +114,8 @@ h1 {
 }
 
 #robots,
-#controls {
+#controls,
+#panel {
   display: flex;
   align-items: center;
   padding: 0.25rem;
@@ -167,6 +172,111 @@ h1 {
   bottom: max(1rem, env(safe-area-inset-bottom));
   left: 50%;
   gap: 0.125rem;
+  translate: -50% 0;
+}
+
+/* Justo encima de la barra, que mide 3,375rem. */
+#panel {
+  position: fixed;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.375rem + 0.5rem);
+  left: 50%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: min(20rem, calc(100% - 2 * var(--gap)));
+  max-height: calc(100% - 10rem);
+  padding: 1rem;
+  overflow-y: auto;
+  translate: -50% 0;
+}
+
+.dial {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.dial output {
+  color: var(--quiet);
+}
+
+.dial input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 2.25rem;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.dial input::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+    to right,
+    var(--ink) calc(var(--filled, 0) * 100%),
+    var(--line) calc(var(--filled, 0) * 100%)
+  );
+}
+
+.dial input::-moz-range-track {
+  height: 0.25rem;
+  border-radius: 1rem;
+  background: var(--line);
+}
+
+.dial input::-moz-range-progress {
+  height: 0.25rem;
+  border-radius: 1rem;
+  background: var(--ink);
+}
+
+.dial input::-webkit-slider-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: -0.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--raised);
+  appearance: none;
+}
+
+.dial input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--raised);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -0.5rem;
+}
+
+.row .switch {
+  padding: 0 0.5rem;
+}
+
+.wide.wide {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--hover);
+}
+
+#hint {
+  position: fixed;
+  top: calc(max(1rem, env(safe-area-inset-top)) + 4.25rem);
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  color: var(--quiet);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
   translate: -50% 0;
 }
 
@@ -235,6 +345,7 @@ button {
 @media (hover: hover) {
   .icon:not(.main):hover,
   .switch:hover,
+  .wide:hover,
   #robots label:hover input:not(:checked) + span {
     background: var(--hover);
     color: var(--ink);
@@ -253,6 +364,16 @@ button {
   color: var(--paper);
   text-align: center;
   translate: -50% -50%;
+}
+
+/* Donde hay sitio, a un lado: encima del robot no dejaría ver lo que cambia. */
+@media (min-width: 56rem) {
+  #panel {
+    right: var(--gap);
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: auto;
+    translate: none;
+  }
 }
 
 @media (max-width: 30rem) {
@@ -274,8 +395,12 @@ button {
     justify-content: space-between;
   }
 
+  #hint {
+    top: calc(max(1rem, env(safe-area-inset-top)) + 6.5rem);
+  }
+
   #time {
-    min-width: 0;
+    min-width: 4rem;
     padding: 0;
   }
 
@@ -284,20 +409,22 @@ button {
   }
 }
 
-/* En los más estrechos, los interruptores bajan a otra fila. */
+/* En los más estrechos no cabe todo en la barra: el tiempo se queda encima. */
 @media (max-width: 22rem) {
-  #controls {
-    flex-wrap: wrap;
-  }
-
   #time {
-    flex: 1;
-    padding: 0 0.75rem;
+    position: absolute;
+    right: 0.75rem;
+    bottom: calc(100% + 0.375rem);
   }
+}
 
-  .switch {
-    flex: 1;
-    justify-content: center;
+/* Un móvil tumbado: a un lado, y con toda la altura que haya. */
+@media (max-height: 30rem) and (min-width: 40rem) {
+  #panel {
+    right: var(--gap);
+    left: auto;
+    max-height: calc(100% - 9.25rem);
+    translate: none;
   }
 }
 
