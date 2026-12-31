@@ -11,6 +11,13 @@ pub struct FloatingBase {
 }
 
 impl FloatingBase {
+    /// Quieta en el origen del mundo.
+    pub const AT_REST: Self = Self {
+        orientation: UnitQuat::IDENTITY,
+        position: Vec3::ZERO,
+        velocity: MotionVec::ZERO,
+    };
+
     /// La de la base en el mundo.
     #[must_use]
     pub fn pose(self) -> Transform {
@@ -33,11 +40,7 @@ impl State {
     pub fn new(model: &Model) -> Self {
         let base = match model.base() {
             Base::Fixed(_) => None,
-            Base::Floating => Some(FloatingBase {
-                orientation: UnitQuat::IDENTITY,
-                position: Vec3::ZERO,
-                velocity: MotionVec::ZERO,
-            }),
+            Base::Floating => Some(FloatingBase::AT_REST),
         };
         Self {
             base,

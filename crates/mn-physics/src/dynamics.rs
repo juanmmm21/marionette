@@ -430,7 +430,7 @@ impl Dynamics {
         Ok(())
     }
 
-    fn check_joints(
+    pub(crate) fn check_joints(
         &self,
         values: &[f64],
         plural: &'static str,
