@@ -21,5 +21,5 @@ pub use level::{Level, LevelError, pack, unpack};
 pub use network::{Network, NetworkError, Real, Tape};
 pub use normalizer::Normalizer;
 pub use policy::{Policy, Sample, Trial, evaluate};
-pub use ppo::{Checkpoint, Config, Report, TrainError, Trainer};
+pub use ppo::{Checkpoint, Config, Report, Spent, TrainError, Trainer};
 pub use random::Random;

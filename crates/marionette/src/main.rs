@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use clap::{Parser, Subcommand};
 use mn_learn::tasks::{Start, TaskError};
 use mn_learn::{
-    Audit, Checkpoint, Environment, Episode, Level, Policy, TrainError, Trainer, evaluate, pack,
+    Audit, Checkpoint, Environment, Episode, Level, Policy, Spent, TrainError, Trainer, evaluate,
+    pack,
 };
 use mn_physics::WorldError;
 use thiserror::Error;
@@ -276,6 +277,19 @@ fn train<E: Environment + Clone>(
             break;
         }
     }
+    let Spent {
+        physics,
+        deciding,
+        learning,
+    } = trainer.spent();
+    let all = (physics + deciding + learning).as_secs_f64();
+    let share = |part: Duration| 100.0 * part.as_secs_f64() / all;
+    println!(
+        "time: {:.0} % physics, {:.0} % deciding, {:.0} % learning",
+        share(physics),
+        share(deciding),
+        share(learning)
+    );
     Ok(())
 }
 

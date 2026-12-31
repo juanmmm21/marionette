@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -115,6 +117,17 @@ pub struct Report {
     pub rate: f64,
 }
 
+/// En qué se ha ido el tiempo de un entrenamiento. No es parte del resultado: cambia con la máquina.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Spent {
+    /// Mover los mundos, y mirar en ellos.
+    pub physics: Duration,
+    /// Decidir qué hacer, adivinar lo que se ganará y llevar las cuentas.
+    pub deciding: Duration,
+    /// Repasar lo vivido y mejorar las redes.
+    pub learning: Duration,
+}
+
 /// Enseña a una política a hacer una tarea.
 #[derive(Debug)]
 pub struct Trainer<E> {
@@ -133,6 +146,7 @@ pub struct Trainer<E> {
     earned: Vec<f64>,
     earnings: Normalizer,
     rollout: Rollout,
+    spent: Spent,
 }
 
 /// Lo que se ha vivido desde la última vez que se aprendió. Un paso de todas las copias tras otro.
@@ -212,6 +226,7 @@ impl<E: Environment> Trainer<E> {
             earned: vec![0.0; fleet.size()],
             earnings: Normalizer::new(1),
             rollout: Rollout::default(),
+            spent: Spent::default(),
             fleet,
             config,
         })
@@ -304,6 +319,12 @@ impl<E: Environment> Trainer<E> {
         &self.policy
     }
 
+    /// En qué se ha ido el tiempo desde que se creó.
+    #[must_use]
+    pub const fn spent(&self) -> Spent {
+        self.spent
+    }
+
     /// Prueba, y aprende de lo que ha salido.
     ///
     /// # Errors
@@ -311,9 +332,13 @@ impl<E: Environment> Trainer<E> {
     /// Si falla una copia o el gradiente deja de ser finito.
     pub fn iterate(&mut self) -> Result<Report, TrainError> {
         self.iteration += 1;
+        let (start, moved) = (Instant::now(), self.spent.physics);
         let episodes = self.explore()?;
         self.judge();
+        let explored = start.elapsed();
+        self.spent.deciding += explored.saturating_sub(self.spent.physics - moved);
         let (divergence, value_error) = self.learn()?;
+        self.spent.learning += start.elapsed().saturating_sub(explored);
         let widths = &self.policy.log_widths;
         Ok(Report {
             iteration: self.iteration,
@@ -349,7 +374,9 @@ impl<E: Environment> Trainer<E> {
                 let chance = log_chance(mean, &self.policy.log_widths, action);
                 rollout.log_chances.push(chance);
             }
+            let start = Instant::now();
             self.fleet.step(&actions)?;
+            self.spent.physics += start.elapsed();
 
             // Solo hace falta adivinar lo que quedaba por ganar si a alguna se le ha acabado el tiempo.
             let cut = self
