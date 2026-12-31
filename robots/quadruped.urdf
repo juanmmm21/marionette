@@ -1,0 +1,375 @@
+<?xml version="1.0"?>
+<!-- Four legs with three motors each. At zero the legs hang straight down; it stands with its knees bent. Units are SI. -->
+<robot name="quadruped">
+  <link name="trunk">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="1.8"/>
+      <inertia ixx="0.0027" iyy="0.01404" izz="0.01566" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><box size="0.3 0.12 0.06"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0"/>
+      <geometry><box size="0.3 0.12 0.06"/></geometry>
+    </collision>
+  </link>
+  <link name="front_left_hip">
+    <inertial>
+      <origin xyz="0 0.015 0"/>
+      <mass value="0.12"/>
+      <inertia ixx="3.2e-05" iyy="4.1e-05" izz="4.1e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.015 0"/>
+      <geometry><box size="0.05 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="front_left_abduction" type="revolute">
+    <parent link="trunk"/>
+    <child link="front_left_hip"/>
+    <origin xyz="0.12 0.065 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.8" upper="0.8" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_left_thigh">
+    <inertial>
+      <origin xyz="0 0 -0.06"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.000184757" iyy="0.000184757" izz="1.42375e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <joint name="front_left_flexion" type="revolute">
+    <parent link="front_left_hip"/>
+    <child link="front_left_thigh"/>
+    <origin xyz="0 0.035 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.5" upper="2.5" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_left_shin">
+    <inertial>
+      <origin xyz="0 0 -0.055"/>
+      <mass value="0.06"/>
+      <inertia ixx="5.34743e-05" iyy="5.34743e-05" izz="2.37282e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </collision>
+  </link>
+  <joint name="front_left_knee" type="revolute">
+    <parent link="front_left_thigh"/>
+    <child link="front_left_shin"/>
+    <origin xyz="0 0 -0.12"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.6" upper="0" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_left_foot">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.02"/>
+      <inertia ixx="1.8e-06" iyy="1.8e-06" izz="1.8e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="front_left_ankle" type="fixed">
+    <parent link="front_left_shin"/>
+    <child link="front_left_foot"/>
+    <origin xyz="0 0 -0.12"/>
+  </joint>
+  <link name="front_right_hip">
+    <inertial>
+      <origin xyz="0 -0.015 0"/>
+      <mass value="0.12"/>
+      <inertia ixx="3.2e-05" iyy="4.1e-05" izz="4.1e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 -0.015 0"/>
+      <geometry><box size="0.05 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="front_right_abduction" type="revolute">
+    <parent link="trunk"/>
+    <child link="front_right_hip"/>
+    <origin xyz="0.12 -0.065 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.8" upper="0.8" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_right_thigh">
+    <inertial>
+      <origin xyz="0 0 -0.06"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.000184757" iyy="0.000184757" izz="1.42375e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <joint name="front_right_flexion" type="revolute">
+    <parent link="front_right_hip"/>
+    <child link="front_right_thigh"/>
+    <origin xyz="0 -0.035 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.5" upper="2.5" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_right_shin">
+    <inertial>
+      <origin xyz="0 0 -0.055"/>
+      <mass value="0.06"/>
+      <inertia ixx="5.34743e-05" iyy="5.34743e-05" izz="2.37282e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </collision>
+  </link>
+  <joint name="front_right_knee" type="revolute">
+    <parent link="front_right_thigh"/>
+    <child link="front_right_shin"/>
+    <origin xyz="0 0 -0.12"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.6" upper="0" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="front_right_foot">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.02"/>
+      <inertia ixx="1.8e-06" iyy="1.8e-06" izz="1.8e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="front_right_ankle" type="fixed">
+    <parent link="front_right_shin"/>
+    <child link="front_right_foot"/>
+    <origin xyz="0 0 -0.12"/>
+  </joint>
+  <link name="rear_left_hip">
+    <inertial>
+      <origin xyz="0 0.015 0"/>
+      <mass value="0.12"/>
+      <inertia ixx="3.2e-05" iyy="4.1e-05" izz="4.1e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.015 0"/>
+      <geometry><box size="0.05 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="rear_left_abduction" type="revolute">
+    <parent link="trunk"/>
+    <child link="rear_left_hip"/>
+    <origin xyz="-0.12 0.065 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.8" upper="0.8" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_left_thigh">
+    <inertial>
+      <origin xyz="0 0 -0.06"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.000184757" iyy="0.000184757" izz="1.42375e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <joint name="rear_left_flexion" type="revolute">
+    <parent link="rear_left_hip"/>
+    <child link="rear_left_thigh"/>
+    <origin xyz="0 0.035 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.5" upper="2.5" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_left_shin">
+    <inertial>
+      <origin xyz="0 0 -0.055"/>
+      <mass value="0.06"/>
+      <inertia ixx="5.34743e-05" iyy="5.34743e-05" izz="2.37282e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </collision>
+  </link>
+  <joint name="rear_left_knee" type="revolute">
+    <parent link="rear_left_thigh"/>
+    <child link="rear_left_shin"/>
+    <origin xyz="0 0 -0.12"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.6" upper="0" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_left_foot">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.02"/>
+      <inertia ixx="1.8e-06" iyy="1.8e-06" izz="1.8e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="rear_left_ankle" type="fixed">
+    <parent link="rear_left_shin"/>
+    <child link="rear_left_foot"/>
+    <origin xyz="0 0 -0.12"/>
+  </joint>
+  <link name="rear_right_hip">
+    <inertial>
+      <origin xyz="0 -0.015 0"/>
+      <mass value="0.12"/>
+      <inertia ixx="3.2e-05" iyy="4.1e-05" izz="4.1e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 -0.015 0"/>
+      <geometry><box size="0.05 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="rear_right_abduction" type="revolute">
+    <parent link="trunk"/>
+    <child link="rear_right_hip"/>
+    <origin xyz="-0.12 -0.065 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-0.8" upper="0.8" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_right_thigh">
+    <inertial>
+      <origin xyz="0 0 -0.06"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.000184757" iyy="0.000184757" izz="1.42375e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.06"/>
+      <geometry><capsule radius="0.014" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <joint name="rear_right_flexion" type="revolute">
+    <parent link="rear_right_hip"/>
+    <child link="rear_right_thigh"/>
+    <origin xyz="0 -0.035 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.5" upper="2.5" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_right_shin">
+    <inertial>
+      <origin xyz="0 0 -0.055"/>
+      <mass value="0.06"/>
+      <inertia ixx="5.34743e-05" iyy="5.34743e-05" izz="2.37282e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.055"/>
+      <geometry><capsule radius="0.009" length="0.09"/></geometry>
+    </collision>
+  </link>
+  <joint name="rear_right_knee" type="revolute">
+    <parent link="rear_right_thigh"/>
+    <child link="rear_right_shin"/>
+    <origin xyz="0 0 -0.12"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.6" upper="0" effort="2.5" velocity="20"/>
+    <dynamics damping="0.01" friction="0.02"/>
+    <motor stiffness="25" damping="0.5" rotor_inertia="0.0005" delay="0.004"/>
+  </joint>
+  <link name="rear_right_foot">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.02"/>
+      <inertia ixx="1.8e-06" iyy="1.8e-06" izz="1.8e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0"/>
+      <geometry><sphere radius="0.015"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="rear_right_ankle" type="fixed">
+    <parent link="rear_right_shin"/>
+    <child link="rear_right_foot"/>
+    <origin xyz="0 0 -0.12"/>
+  </joint>
+</robot>

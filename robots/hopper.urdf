@@ -1,0 +1,135 @@
+<?xml version="1.0"?>
+<!-- One leg that can only move in a vertical plane, held by a light carriage on rails. The lift joint is the height of its hip. Units are SI. -->
+<robot name="hopper">
+  <link name="rail"/>
+  <link name="carriage">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="2.66667e-05" iyy="2.66667e-05" izz="2.66667e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="forward" type="prismatic">
+    <parent link="rail"/>
+    <child link="carriage"/>
+    <origin xyz="0 0 0"/>
+    <axis xyz="1 0 0"/>
+    <limit lower="-1000" upper="1000" effort="0" velocity="1000"/>
+  </joint>
+  <link name="slider">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="0.1"/>
+      <inertia ixx="2.66667e-05" iyy="2.66667e-05" izz="2.66667e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0"/>
+      <geometry><box size="0.04 0.04 0.04"/></geometry>
+    </visual>
+  </link>
+  <joint name="lift" type="prismatic">
+    <parent link="carriage"/>
+    <child link="slider"/>
+    <origin xyz="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0" upper="10" effort="0" velocity="1000"/>
+  </joint>
+  <link name="torso">
+    <inertial>
+      <origin xyz="0 0 0.09"/>
+      <mass value="1.2"/>
+      <inertia ixx="0.00290191" iyy="0.00290191" izz="0.000893217" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.09"/>
+      <geometry><capsule radius="0.04" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.09"/>
+      <geometry><capsule radius="0.04" length="0.1"/></geometry>
+    </collision>
+  </link>
+  <joint name="pitch" type="continuous">
+    <parent link="slider"/>
+    <child link="torso"/>
+    <origin xyz="0 0 0"/>
+    <axis xyz="0 1 0"/>
+  </joint>
+  <link name="thigh">
+    <inertial>
+      <origin xyz="0 0 -0.08"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.000477727" iyy="0.000477727" izz="4.81818e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.08"/>
+      <geometry><capsule radius="0.02" length="0.12"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.08"/>
+      <geometry><capsule radius="0.02" length="0.12"/></geometry>
+    </collision>
+  </link>
+  <joint name="hip" type="revolute">
+    <parent link="torso"/>
+    <child link="thigh"/>
+    <origin xyz="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.6" upper="1.6" effort="5" velocity="15"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="40" damping="1" rotor_inertia="0.003" delay="0.004"/>
+  </joint>
+  <link name="shin">
+    <inertial>
+      <origin xyz="0 0 -0.08"/>
+      <mass value="0.15"/>
+      <inertia ixx="0.000261111" iyy="0.000261111" izz="1.86204e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 -0.08"/>
+      <geometry><capsule radius="0.016" length="0.12"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.08"/>
+      <geometry><capsule radius="0.016" length="0.12"/></geometry>
+    </collision>
+  </link>
+  <joint name="knee" type="revolute">
+    <parent link="thigh"/>
+    <child link="shin"/>
+    <origin xyz="0 0 -0.16"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="2.4" effort="5" velocity="15"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="40" damping="1" rotor_inertia="0.003" delay="0.004"/>
+  </joint>
+  <link name="foot">
+    <inertial>
+      <origin xyz="0.02 0 0" rpy="0 1.5708 0"/>
+      <mass value="0.06"/>
+      <inertia ixx="7.60042e-05" iyy="7.60042e-05" izz="6.525e-06" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.02 0 0" rpy="0 1.5708 0"/>
+      <geometry><capsule radius="0.015" length="0.1"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.02 0 0" rpy="0 1.5708 0"/>
+      <geometry><capsule radius="0.015" length="0.1"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="ankle" type="revolute">
+    <parent link="shin"/>
+    <child link="foot"/>
+    <origin xyz="0 0 -0.16"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.8" upper="0.8" effort="3" velocity="15"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="25" damping="0.6" rotor_inertia="0.002" delay="0.004"/>
+  </joint>
+</robot>

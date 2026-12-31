@@ -1,0 +1,165 @@
+<?xml version="1.0"?>
+<!-- A table-top arm with four joints and a gripper. At zero it points straight up. Units are SI. -->
+<robot name="arm">
+  <link name="base">
+    <inertial>
+      <origin xyz="0 0 0.03"/>
+      <mass value="1.2"/>
+      <inertia ixx="0.0018" iyy="0.0018" izz="0.00288" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.12 0.12 0.06"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.12 0.12 0.06"/></geometry>
+    </collision>
+  </link>
+  <link name="turntable">
+    <inertial>
+      <origin xyz="0 0 0.03"/>
+      <mass value="0.35"/>
+      <inertia ixx="0.000291667" iyy="0.000291667" izz="0.000373333" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.08 0.08 0.06"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.08 0.08 0.06"/></geometry>
+    </collision>
+  </link>
+  <joint name="waist" type="revolute">
+    <parent link="base"/>
+    <child link="turntable"/>
+    <origin xyz="0 0 0.06"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.9" upper="2.9" effort="3" velocity="6"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="60" damping="1.5" rotor_inertia="0.005" delay="0.004"/>
+  </joint>
+  <link name="upper_arm">
+    <inertial>
+      <origin xyz="0 0 0.09"/>
+      <mass value="0.25"/>
+      <inertia ixx="0.0006084" iyy="0.0006084" izz="4.84e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.09"/>
+      <geometry><capsule radius="0.02" length="0.14"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.09"/>
+      <geometry><capsule radius="0.02" length="0.14"/></geometry>
+    </collision>
+  </link>
+  <joint name="shoulder" type="revolute">
+    <parent link="turntable"/>
+    <child link="upper_arm"/>
+    <origin xyz="0 0 0.06"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.9" upper="1.9" effort="3" velocity="6"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="60" damping="1.5" rotor_inertia="0.005" delay="0.004"/>
+  </joint>
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0 0 0.08"/>
+      <mass value="0.18"/>
+      <inertia ixx="0.000320758" iyy="0.000320758" izz="2.51835e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.08"/>
+      <geometry><capsule radius="0.017" length="0.12"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.08"/>
+      <geometry><capsule radius="0.017" length="0.12"/></geometry>
+    </collision>
+  </link>
+  <joint name="elbow" type="revolute">
+    <parent link="upper_arm"/>
+    <child link="forearm"/>
+    <origin xyz="0 0 0.18"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.4" upper="2.4" effort="2" velocity="6"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="40" damping="1" rotor_inertia="0.004" delay="0.004"/>
+  </joint>
+  <link name="palm">
+    <inertial>
+      <origin xyz="0 0 0.03"/>
+      <mass value="0.12"/>
+      <inertia ixx="9e-05" iyy="2.5e-05" izz="9.7e-05" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.04 0.09 0.03"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="0.04 0.09 0.03"/></geometry>
+    </collision>
+  </link>
+  <joint name="wrist" type="revolute">
+    <parent link="forearm"/>
+    <child link="palm"/>
+    <origin xyz="0 0 0.16"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.9" upper="1.9" effort="1" velocity="8"/>
+    <dynamics damping="0.02" friction="0.04"/>
+    <motor stiffness="20" damping="0.5" rotor_inertia="0.002" delay="0.004"/>
+  </joint>
+  <link name="left_finger">
+    <inertial>
+      <origin xyz="0 0.005 0.03"/>
+      <mass value="0.02"/>
+      <inertia ixx="6.16667e-06" iyy="6.66667e-06" izz="8.33333e-07" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0.005 0.03"/>
+      <geometry><box size="0.02 0.01 0.06"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0.005 0.03"/>
+      <geometry><box size="0.02 0.01 0.06"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="left_grip" type="prismatic">
+    <parent link="palm"/>
+    <child link="left_finger"/>
+    <origin xyz="0 0 0.045"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="0" upper="0.035" effort="8" velocity="0.2"/>
+    <dynamics damping="1" friction="0.2"/>
+    <motor stiffness="800" damping="20" rotor_inertia="0.05" delay="0.004"/>
+  </joint>
+  <link name="right_finger">
+    <inertial>
+      <origin xyz="0 -0.005 0.03"/>
+      <mass value="0.02"/>
+      <inertia ixx="6.16667e-06" iyy="6.66667e-06" izz="8.33333e-07" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 -0.005 0.03"/>
+      <geometry><box size="0.02 0.01 0.06"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 -0.005 0.03"/>
+      <geometry><box size="0.02 0.01 0.06"/></geometry>
+    </collision>
+    <contact><lateral_friction value="1"/></contact>
+  </link>
+  <joint name="right_grip" type="prismatic">
+    <parent link="palm"/>
+    <child link="right_finger"/>
+    <origin xyz="0 0 0.045"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0" upper="0.035" effort="8" velocity="0.2"/>
+    <dynamics damping="1" friction="0.2"/>
+    <motor stiffness="800" damping="20" rotor_inertia="0.05" delay="0.004"/>
+  </joint>
+</robot>
