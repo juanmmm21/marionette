@@ -253,3 +253,26 @@ fn the_trainings_of_the_repository_are_valid() {
     }
     assert!(seen >= 2);
 }
+
+#[test]
+fn levels_go_together_in_one_file() {
+    let desk = Desk::new("");
+    let policies = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../policies");
+    let [hop, reach] = ["hop.json", "reach.json"].map(|name| policies.join(name));
+    let (hop, reach) = (hop.to_str().unwrap(), reach.to_str().unwrap());
+    let out = desk.text("levels.bin");
+    let more = ["--out", &out, "--episodes", "4", "--seed", "3"];
+
+    let said = good(&[&["pack", hop, hop][..], &more].concat());
+    let levels = mn_learn::unpack(&fs::read(&out).unwrap()).unwrap();
+    assert_eq!(levels.len(), 2);
+    assert_eq!(levels[0], levels[1]);
+    assert_eq!(levels[0].exams, 4);
+    // Los mismos exámenes que con `eval`, y la misma nota.
+    let marks = format!("solved {}/4", levels[0].solved);
+    assert_eq!(said.matches(&marks).count(), 2);
+    let sheet = good(&["eval", hop, "--episodes", "4", "--seed", "3"]);
+    assert!(sheet.contains(&format!("{}/4", levels[0].solved)));
+
+    assert!(bad(&[&["pack", hop, reach][..], &more].concat()).contains("different tasks"));
+}

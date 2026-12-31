@@ -9,12 +9,14 @@ use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use mn_learn::tasks::{Start, TaskError};
-use mn_learn::{Audit, Checkpoint, Environment, Policy, TrainError, Trainer, evaluate};
+use mn_learn::{
+    Audit, Checkpoint, Environment, Episode, Level, Policy, TrainError, Trainer, evaluate, pack,
+};
 use mn_physics::WorldError;
 use thiserror::Error;
 
-use crate::run::{Lesson, Run, RunError, averages, read_lesson, read_settings};
-use crate::settings::{Settings, Task};
+use crate::run::{Lesson, Run, RunError, averages, read_lesson, read_settings, replace};
+use crate::settings::{Settings, Task, TaskName};
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -59,6 +61,19 @@ enum Order {
         #[arg(long, default_value_t = 1.0)]
         variety: f64,
     },
+    /// Put what a robot knew at several moments in one small file, with its marks
+    Pack {
+        /// Policy files, from the one that knows least to the one that knows most
+        #[arg(required = true)]
+        policies: Vec<PathBuf>,
+        #[arg(long)]
+        out: PathBuf,
+        /// Exams for each one
+        #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..))]
+        episodes: u32,
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+    },
 }
 
 #[derive(Debug, Error)]
@@ -77,6 +92,8 @@ enum Failure {
     NeverSaved,
     #[error("the policy does not fit its task")]
     Misfit,
+    #[error("the policies are of different tasks")]
+    Mixed,
 }
 
 fn main() -> ExitCode {
@@ -117,15 +134,52 @@ fn obey(order: Order) -> Result<(), Failure> {
             variety,
         } => {
             let Lesson { task, policy } = read_lesson(&policy)?;
-            match task.build(variety, Start::Beginning)? {
-                Task::Pendulum(task) => examine(&policy, task, episodes, seed),
-                Task::CartPole(task) => examine(&policy, task, episodes, seed),
-                Task::Reach(task) => examine(&policy, *task, episodes, seed),
-                Task::Hop(task) => examine(&policy, *task, episodes, seed),
-                Task::Walk(task) => examine(&policy, *task, episodes, seed),
-                Task::Pick(task) => examine(&policy, *task, episodes, seed),
-            }
+            let sheet = grade(task, &policy, variety, episodes, seed)?;
+            print(&sheet);
+            Ok(())
         }
+        Order::Pack {
+            policies,
+            out,
+            episodes,
+            seed,
+        } => {
+            let lessons = policies.iter().map(|path| read_lesson(path));
+            let lessons = lessons.collect::<Result<Vec<Lesson>, _>>()?;
+            if lessons.windows(2).any(|pair| pair[0].task != pair[1].task) {
+                return Err(Failure::Mixed);
+            }
+            let mut levels = Vec::with_capacity(lessons.len());
+            for (Lesson { task, policy }, path) in lessons.into_iter().zip(&policies) {
+                let sheet = grade(task, &policy, 1.0, episodes, seed)?;
+                let solved = sheet.solved();
+                println!("{}  solved {solved}/{episodes}", path.display());
+                levels.push(Level {
+                    policy,
+                    solved,
+                    exams: episodes,
+                });
+            }
+            Ok(replace(&out, &pack(&levels))?)
+        }
+    }
+}
+
+/// Examina a un robot en su tarea, siempre desde el principio.
+fn grade(
+    task: TaskName,
+    policy: &Policy,
+    variety: f64,
+    episodes: u32,
+    seed: u64,
+) -> Result<Sheet, Failure> {
+    match task.build(variety, Start::Beginning)? {
+        Task::Pendulum(task) => examine(policy, task, episodes, seed),
+        Task::CartPole(task) => examine(policy, task, episodes, seed),
+        Task::Reach(task) => examine(policy, *task, episodes, seed),
+        Task::Hop(task) => examine(policy, *task, episodes, seed),
+        Task::Walk(task) => examine(policy, *task, episodes, seed),
+        Task::Pick(task) => examine(policy, *task, episodes, seed),
     }
 }
 
@@ -225,12 +279,28 @@ fn train<E: Environment + Clone>(
     Ok(())
 }
 
+/// Las notas de unos cuantos exámenes.
+struct Sheet {
+    played: Vec<Episode>,
+    /// Lo peor de todos ellos, si la tarea tiene vigilante.
+    worst: Option<Audit>,
+}
+
+impl Sheet {
+    fn solved(&self) -> u32 {
+        self.played
+            .iter()
+            .map(|episode| u32::from(episode.solved))
+            .sum()
+    }
+}
+
 fn examine<E: Environment>(
     policy: &Policy,
     mut task: E,
     episodes: u32,
     seed: u64,
-) -> Result<(), Failure> {
+) -> Result<Sheet, Failure> {
     if !policy.fits(task.observation_size(), task.action_size()) {
         return Err(Failure::Misfit);
     }
@@ -252,10 +322,16 @@ fn examine<E: Environment>(
         current = now;
     })?;
     let worst = join(worst, current);
+    Ok(Sheet { played, worst })
+}
+
+fn print(sheet: &Sheet) {
+    let Sheet { played, worst } = sheet;
+    let episodes = played.len();
     let mut rewards: Vec<f64> = played.iter().map(|episode| episode.reward).collect();
     rewards.sort_by(f64::total_cmp);
-    if let Some(average) = averages(&played) {
-        let solved = played.iter().filter(|episode| episode.solved).count();
+    if let Some(average) = averages(played) {
+        let solved = sheet.solved();
         println!("episodes  {episodes}");
         println!(
             "reward    {:.2} on average, from {:.2} to {:.2}",
@@ -270,7 +346,7 @@ fn examine<E: Environment>(
         println!(
             "audit     {:.3} J out of nowhere at most, with {:.1} J of work per episode",
             audit.created_energy,
-            audit.work / f64::from(episodes)
+            audit.work / episodes as f64
         );
         println!(
             "          {:.2} mm of overlap, {:.1e} N m over what a motor can give",
@@ -278,7 +354,6 @@ fn examine<E: Environment>(
             audit.excess_effort
         );
     }
-    Ok(())
 }
 
 #[cfg(test)]
