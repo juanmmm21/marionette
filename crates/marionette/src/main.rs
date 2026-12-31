@@ -122,6 +122,7 @@ fn obey(order: Order) -> Result<(), Failure> {
                 Task::CartPole(task) => examine(&policy, task, episodes, seed),
                 Task::Reach(task) => examine(&policy, *task, episodes, seed),
                 Task::Hop(task) => examine(&policy, *task, episodes, seed),
+                Task::Walk(task) => examine(&policy, *task, episodes, seed),
             }
         }
     }
@@ -157,6 +158,7 @@ fn teach(
         Task::CartPole(task) => train(run, settings, saved, limit, &task),
         Task::Reach(task) => train(run, settings, saved, limit, &*task),
         Task::Hop(task) => train(run, settings, saved, limit, &*task),
+        Task::Walk(task) => train(run, settings, saved, limit, &*task),
     }
 }
 

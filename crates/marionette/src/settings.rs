@@ -1,5 +1,5 @@
 use mn_learn::Config;
-use mn_learn::tasks::{CartPole, Hop, Pendulum, Reach, TaskError, Variety};
+use mn_learn::tasks::{CartPole, Hop, Pendulum, Reach, TaskError, Variety, Walk};
 use serde::{Deserialize, Serialize};
 
 /// Lo que se le enseña al robot.
@@ -10,6 +10,7 @@ pub enum TaskName {
     CartPole,
     Reach,
     Hop,
+    Walk,
 }
 
 /// Cualquiera de las tareas, ya hecha.
@@ -18,6 +19,7 @@ pub enum Task {
     CartPole(CartPole),
     Reach(Box<Reach>),
     Hop(Box<Hop>),
+    Walk(Box<Walk>),
 }
 
 impl TaskName {
@@ -27,6 +29,7 @@ impl TaskName {
             Self::Pendulum => Task::Pendulum(Pendulum::new()?),
             Self::CartPole => Task::CartPole(CartPole::new()?),
             Self::Hop => Task::Hop(Box::new(Hop::new(Variety::USUAL.times(variety)?)?)),
+            Self::Walk => Task::Walk(Box::new(Walk::new(Variety::USUAL.times(variety)?)?)),
             Self::Reach => Task::Reach(Box::new(Reach::new(Variety::USUAL.times(variety)?)?)),
         })
     }

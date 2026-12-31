@@ -5,12 +5,14 @@ mod cart_pole;
 mod hop;
 mod pendulum;
 mod reach;
+mod walk;
 
 pub use actor::Variety;
 pub use cart_pole::CartPole;
 pub use hop::Hop;
 pub use pendulum::Pendulum;
 pub use reach::Reach;
+pub use walk::{Order, Walk};
 
 use mn_model::{ModelError, UrdfError};
 use mn_physics::WorldError;

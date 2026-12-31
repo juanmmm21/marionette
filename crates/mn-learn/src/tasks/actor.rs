@@ -1,4 +1,4 @@
-use mn_math::{RigidInertia, Vec3};
+use mn_math::{ForceVec, RigidInertia, Vec3};
 use mn_model::{Base, LinkId, Model, Plane, UrdfOptions, read_urdf};
 use mn_physics::{
     Command, JointPhysics, Motor, PlaneId, Robot, RobotId, Settings, Side, World, WorldError,
@@ -10,10 +10,6 @@ use crate::{Audit, Random};
 /// El del suelo y el de los eslabones que no digan otra cosa.
 const FRICTION: f64 = 0.8;
 
-/// En los golpes más duros, cien repasos se quedan cortos y un motor acaba dando más de lo que puede. Solo los
-/// gastan esos pasos (ADR 0020).
-const SWEEPS: usize = 1000;
-
 /// Un robot de `robots/` en su mundo, con sus motores y lo que pone su fichero.
 #[derive(Debug, Clone)]
 pub(super) struct Actor {
@@ -21,6 +17,8 @@ pub(super) struct Actor {
     robot: RobotId,
     floor: PlaneId,
     pub motors: Vec<Muscle>,
+    /// Newtons que empujan a la base, en los ejes del mundo.
+    push: Vec3,
     /// Las masas del fichero, por eslabón.
     inertias: Vec<(LinkId, RigidInertia)>,
     /// Lo que va viendo el vigilante, si está puesto (ADR 0020).
@@ -116,10 +114,7 @@ impl Actor {
                 friction: FRICTION,
             },
         )?;
-        let mut world = World::new(Settings {
-            sweeps: SWEEPS,
-            ..Settings::new(timestep)
-        })?;
+        let mut world = World::new(Settings::new(timestep))?;
         world.set_gravity(Vec3::Z * -GRAVITY)?;
         let floor = world.add_plane(Plane::GROUND, FRICTION)?;
         let id = world.add_robot(Model::new(&urdf.spec)?);
@@ -146,6 +141,7 @@ impl Actor {
             floor,
             motors,
             inertias,
+            push: Vec3::ZERO,
             watch: None,
             world,
         })
@@ -173,6 +169,7 @@ impl Actor {
         random: &mut Random,
     ) -> Result<(), WorldError> {
         self.world.reset();
+        self.push = Vec3::ZERO;
         if self.watch.is_some() {
             self.watch = Some(Watch::default());
         }
@@ -223,6 +220,17 @@ impl Actor {
         self.world.set_plane_friction(self.floor, FRICTION * factor)
     }
 
+    /// Empuja la base, si va suelta, hasta que se cambie. En newtons y en los ejes del mundo.
+    pub fn push(&mut self, force: Vec3) {
+        self.push = force;
+    }
+
+    /// Lo que pesa ahora el robot entero.
+    pub fn mass(&self) -> f64 {
+        let links = self.robot().model().links();
+        links.iter().map(|link| link.inertia.mass()).sum()
+    }
+
     /// Pone o quita al vigilante.
     pub fn watch(&mut self, on: bool) {
         self.watch = on.then(Watch::default);
@@ -264,6 +272,13 @@ impl Actor {
     }
 
     fn step(&mut self) -> Result<(), WorldError> {
+        let push = self.push;
+        let robot = self.robot_mut();
+        if let Some(base) = robot.state().base {
+            // La fuerza se da en los ejes del eslabón, que va girando.
+            let force = base.orientation.to_rotation().inverse_mul(push);
+            robot.external_mut()[LinkId::BASE.index()] = ForceVec::at_point(force, Vec3::ZERO);
+        }
         let Some(mut watch) = self.watch else {
             return self.world.step();
         };
@@ -279,6 +294,8 @@ impl Actor {
             }
         };
         let (energy, before) = (self.energy()?, speeds(self));
+        let base = |actor: &Self| actor.robot().state().base.map(|base| base.velocity);
+        let base_before = base(self);
         self.world.step()?;
         let after = speeds(self);
 
@@ -293,6 +310,10 @@ impl Actor {
                 let excess = effort.abs() - most_effort(motor, effort.signum() * after);
                 watch.audit.excess_effort = watch.audit.excess_effort.max(excess);
             }
+        }
+        if let (Some(before), Some(after)) = (base_before, base(self)) {
+            let force = self.robot_mut().external_mut()[LinkId::BASE.index()];
+            work += 0.5 * timestep * (before.dot(force) + after.dot(force));
         }
         let balance = start + self.energy()? - energy - work;
         let lowest = lowest.min(balance);
@@ -349,7 +370,7 @@ fn most_effort(motor: Motor, along: f64) -> f64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use mn_math::{ForceVec, Transform};
+    use mn_math::Transform;
 
     use super::*;
 

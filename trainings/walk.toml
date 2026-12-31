@@ -1,0 +1,9 @@
+# Four legs that walk where they are told, and stay up when they are pushed.
+task = "walk"
+copies = 2048
+iterations = 800
+save_every = 50
+
+[trainer]
+hidden = [128, 128]
+horizon = 24

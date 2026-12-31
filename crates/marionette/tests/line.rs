@@ -241,7 +241,10 @@ fn the_trainings_of_the_repository_are_valid() {
         let path = entry.unwrap().path();
         // Con la primera vuelta basta para saber que se entiende y arranca.
         let text = fs::read_to_string(&path).unwrap();
-        let text = format!("save_every = 1\n{text}");
+        let lines = text.lines().filter(|line| !line.starts_with("save_every"));
+        let text = lines.fold("save_every = 1\n".to_owned(), |text, line| {
+            text + line + "\n"
+        });
         fs::write(desk.path("settings.toml"), text).unwrap();
         good(&as_str(
             &desk.train(&format!("run{seen}"), &["--minutes", "0.0000001"]),
