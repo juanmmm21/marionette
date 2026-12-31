@@ -256,3 +256,69 @@ impl Exhibit for Hop {
         self.speed = ahead.clamp(SPEEDS.0, SPEEDS.1);
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn started(variety: Variety, seed: u64) -> (Hop, Random, Vec<f32>) {
+        let mut task = Hop::new(variety).unwrap();
+        let mut random = Random::new(seed, 0);
+        let mut sight = vec![0.0; task.observation_size()];
+        task.reset(&mut random, &mut sight).unwrap();
+        (task, random, sight)
+    }
+
+    /// Cómo acaba un paso de control si empieza a un metro del suelo e inclinado `tilt`.
+    fn leaning(tilt: f64) -> Option<End> {
+        let (mut task, mut random, mut sight) = started(Variety::NONE, 0);
+        let [_, lift, pitch] = task.body;
+        let positions = &mut task.actor.robot_mut().state_mut().positions;
+        (positions[lift], positions[pitch]) = (1.0, tilt);
+        let outcome = task.step(&[0.0; 3], &mut random, &mut sight).unwrap();
+        outcome.end
+    }
+
+    #[test]
+    fn leaning_too_much_is_falling_even_in_the_air() {
+        for side in [1.0, -1.0] {
+            assert_eq!(leaning(side * (TILT + 0.05)), Some(End::Failed));
+            assert_eq!(leaning(side * (TILT - 0.05)), None);
+        }
+    }
+
+    /// Lo más que empuja el pie de lado, por cada newton que carga, si llega al suelo resbalando.
+    fn grip(task: &mut Hop) -> f64 {
+        let along = task.body[0];
+        task.actor.robot_mut().state_mut().velocities[along] = 3.0;
+        let mut most = 0.0f64;
+        for _ in 0..100 {
+            task.actor.advance(1).unwrap();
+            for contact in task.actor.world.contacts() {
+                let force = contact.force;
+                if force.z != 0.0 {
+                    most = most.max((force.x.hypot(force.y) / force.z).abs());
+                }
+            }
+        }
+        most
+    }
+
+    #[test]
+    fn the_floor_grips_more_or_less() {
+        let usual = grip(&mut started(Variety::NONE, 0).0);
+        let (mut task, mut random, mut sight) = started(Variety::USUAL, 1);
+        let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+        for _ in 0..500 {
+            task.reset(&mut random, &mut sight).unwrap();
+            let grip = grip(&mut task) / usual;
+            (least, most) = (least.min(grip), most.max(grip));
+        }
+        // Lo que agarran dos cosas es la media geométrica de las dos.
+        let slip = GRIP_SHARE * Variety::USUAL.friction;
+        let (low, high) = ((1.0 - slip).sqrt(), (1.0 + slip).sqrt());
+        assert!((low - 1e-9..low + 0.01).contains(&least), "{least} {low}");
+        assert!((high - 0.01..high + 1e-9).contains(&most), "{most} {high}");
+    }
+}

@@ -32,6 +32,8 @@ fn examine<E: Environment>(policy: &Policy, mut task: E, look: impl FnMut(&E)) -
 }
 
 fn assert_honest(audit: Audit) {
+    // Que el vigilante estaba mirando.
+    assert!(audit.work > 1.0, "{audit:?}");
     // Lo que tiembla la cuenta de la energía con pasos de dos milisegundos (ADR 0020).
     assert!(audit.created_energy < 0.05, "{audit:?}");
     assert!(audit.overlap < 1e-3, "{audit:?}");
@@ -160,6 +162,7 @@ fn the_arm_leaves_the_cube_on_the_pedestal() {
     assert!(solved >= 37, "{solved}");
     // En el pedestal, el centro del cubo queda a siete centímetros: para dejarlo hay que pasar por encima.
     assert!(highest > 0.07, "{highest}");
+    assert!(audit.work > 1.0, "{audit:?}");
     assert!(audit.created_energy < 0.05, "{audit:?}");
     // Un cubo que gira entre los dedos se mete algo, y con cien repasos al dedo le sobra algo de fuerza de sus ocho
     // newtons. El ADR 0022 mide las dos cosas, y que el brazo acierta igual sin ellas.

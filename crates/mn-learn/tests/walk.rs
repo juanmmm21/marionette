@@ -165,7 +165,10 @@ fn pushes_push_and_the_auditor_knows_whose_energy_it_is() {
                 break;
             }
         }
-        worst = worst.worst(task.audit().unwrap());
+        let audit = task.audit().unwrap();
+        // A tres kilos que no pasan de 0,7 m/s, el empujón les da menos de un julio, y los motores solo aguantan.
+        assert!(audit.work < 3.0, "{audit:?}");
+        worst = worst.worst(audit);
         shoved += u32::from(peak > 0.05);
         fastest = fastest.max(peak);
     }
