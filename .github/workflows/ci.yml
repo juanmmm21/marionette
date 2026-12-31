@@ -33,4 +33,30 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       # Los crates del motor acaban en el navegador: aquí se ve si alguno deja de compilar para él.
-      - run: cargo build --target wasm32-unknown-unknown --locked -p mn-math -p mn-model -p mn-physics
+      - run: cargo build --target wasm32-unknown-unknown --locked -p mn-math -p mn-model -p mn-physics -p mn-wasm
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run wasm
+      - run: npm run format
+      - run: npm test
+      - run: npm run build
