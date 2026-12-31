@@ -84,6 +84,10 @@ impl Environment for Counter {
         10
     }
 
+    fn solved(&self) -> bool {
+        self.length == 3
+    }
+
     fn reset(&mut self, _: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.now = 0;
         observation[0] = 0.0;
@@ -122,7 +126,11 @@ fn an_episode_that_ends_starts_again_and_keeps_its_last_sight() {
             fleet.finished().collect::<Vec<_>>(),
         ));
     }
-    let episode = |reward, steps| Episode { reward, steps };
+    let episode = |reward, steps| Episode {
+        reward,
+        steps,
+        solved: steps == 3,
+    };
     let (failed, cut) = (Some(End::Failed), Some(End::TimeUp));
     let expected = [
         (vec![1.0, 1.0], vec![(1.0, None), (10.0, None)], vec![]),

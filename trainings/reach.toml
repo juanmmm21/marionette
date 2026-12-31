@@ -1,0 +1,7 @@
+# The arm brings its hand to a point and keeps it there. No two arms weigh or pull the same.
+task = "reach"
+copies = 512
+iterations = 400
+
+[trainer]
+hidden = [128, 128]

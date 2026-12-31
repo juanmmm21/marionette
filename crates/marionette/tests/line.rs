@@ -178,12 +178,12 @@ fn what_was_learned_can_be_examined() {
 }
 
 #[test]
-fn an_exam_counts_the_episodes_that_reach_the_end() {
-    // El péndulo no puede fallar: todos sus episodios llegan al final, sepa lo que sepa.
+fn an_exam_counts_the_episodes_that_went_well() {
+    // Con una vuelta no se aprende nada: el péndulo aguanta los diez segundos, pero no acaba de pie.
     let desk = Desk::new("task = \"pendulum\"\ncopies = 2\niterations = 1\n");
     good(&as_str(&desk.train("run", &[])));
     let said = good(&["eval", &desk.text("run"), "--episodes", "3"]);
-    assert!(said.contains("to the end 3/3"), "{said}");
+    assert!(said.contains("solved    0/3"), "{said}");
     assert!(said.contains("length    200.0"), "{said}");
     let settings = fs::read_to_string(desk.path("run/settings.toml")).unwrap();
     assert!(settings.contains("save_every = 20"), "{settings}");

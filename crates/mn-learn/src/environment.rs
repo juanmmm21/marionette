@@ -29,6 +29,9 @@ pub trait Environment: Send {
     /// Pasos de control que dura como mucho un episodio.
     fn longest_episode(&self) -> u32;
 
+    /// Si el episodio va como se quería. Se mira cuando acaba.
+    fn solved(&self) -> bool;
+
     /// Empieza un episodio y escribe lo primero que se ve. No puede quedar nada de los anteriores: al reanudar un
     /// entrenamiento, las copias son nuevas (ADR 0018).
     ///

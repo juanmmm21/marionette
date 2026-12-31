@@ -103,10 +103,14 @@ impl Environment for Pendulum {
         EPISODE
     }
 
+    fn solved(&self) -> bool {
+        self.angle().abs() < 0.1 && self.speed().abs() < 0.5
+    }
+
     fn reset(&mut self, random: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.steps = 0;
+        self.world.reset();
         let robot = self.world.robot_mut(self.robot);
-        robot.reset();
         robot.state_mut().positions[0] = random.between(-PI, PI);
         robot.state_mut().velocities[0] = random.between(-1.0, 1.0);
         self.look(observation);

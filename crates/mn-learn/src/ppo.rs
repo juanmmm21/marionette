@@ -661,6 +661,10 @@ mod tests {
             6
         }
 
+        fn solved(&self) -> bool {
+            true
+        }
+
         fn reset(&mut self, random: &mut Random, sight: &mut [f32]) -> Result<(), WorldError> {
             self.step = 0;
             self.round += 1;

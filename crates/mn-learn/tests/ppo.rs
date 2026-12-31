@@ -264,6 +264,10 @@ impl Environment for Fixed {
         8
     }
 
+    fn solved(&self) -> bool {
+        false
+    }
+
     fn reset(&mut self, _: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         observation.fill(1.0);
         Ok(())

@@ -1,18 +1,28 @@
 //! Lo que se le pide a un robot.
 
+mod actor;
 mod cart_pole;
 mod pendulum;
+mod reach;
 
+pub use actor::Variety;
 pub use cart_pole::CartPole;
 pub use pendulum::Pendulum;
+pub use reach::Reach;
 
-use mn_model::ModelError;
+use mn_model::{ModelError, UrdfError};
 use mn_physics::WorldError;
 use thiserror::Error;
 
 /// Por qué no se puede montar una tarea.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum TaskError {
+    #[error(transparent)]
+    Urdf(#[from] UrdfError),
+    #[error("the robot has no link called \"{0}\"")]
+    NoSuchLink(String),
+    #[error("robots cannot vary {0} times as much as usual")]
+    TooVaried(f64),
     #[error(transparent)]
     Model(#[from] ModelError),
     #[error(transparent)]

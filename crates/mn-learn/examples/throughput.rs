@@ -80,6 +80,10 @@ impl Environment for Flailing {
         u32::MAX
     }
 
+    fn solved(&self) -> bool {
+        false
+    }
+
     fn reset(&mut self, _: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.steps = 0;
         let robot = self.world.robot_mut(self.robot);

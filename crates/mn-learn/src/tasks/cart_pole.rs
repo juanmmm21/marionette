@@ -120,10 +120,15 @@ impl Environment for CartPole {
         EPISODE
     }
 
+    fn solved(&self) -> bool {
+        let (place, lean) = self.position();
+        self.steps >= EPISODE && place.abs() <= TRACK && lean.abs() <= LEAN
+    }
+
     fn reset(&mut self, random: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.steps = 0;
+        self.world.reset();
         let robot = self.world.robot_mut(self.robot);
-        robot.reset();
         let state = robot.state_mut();
         for number in state.positions.iter_mut().chain(&mut state.velocities) {
             *number = random.between(-0.05, 0.05);

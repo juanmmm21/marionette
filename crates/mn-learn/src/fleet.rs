@@ -31,6 +31,8 @@ pub struct Episode {
     pub reward: f64,
     /// Lo que duró, en pasos de control.
     pub steps: u32,
+    /// Si acabó como se quería.
+    pub solved: bool,
 }
 
 /// Muchas copias de una tarea que avanzan a la vez.
@@ -59,6 +61,7 @@ struct Slot<E> {
 const NEW: Episode = Episode {
     reward: 0.0,
     steps: 0,
+    solved: false,
 };
 
 impl<E: Environment> Fleet<E> {
@@ -237,7 +240,8 @@ impl<E: Environment> Slot<E> {
             self.cut = None;
         }
         if outcome.end.is_some() || cut {
-            let episode = std::mem::replace(&mut self.running, NEW);
+            let mut episode = std::mem::replace(&mut self.running, NEW);
+            episode.solved = self.environment.solved();
             self.finished = outcome.end.map(|_| episode);
             self.end = outcome.end.or(Some(End::TimeUp));
             last.copy_from_slice(sight);

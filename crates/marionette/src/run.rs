@@ -43,7 +43,8 @@ const CHECKPOINT: &str = "checkpoint.json";
 const POLICY: &str = "policy.json";
 const CURVE: &str = "curve.csv";
 const LOCK: &str = "lock";
-const HEADER: &str = "iteration,steps,episodes,reward,length,divergence,value_error,width,rate";
+const HEADER: &str =
+    "iteration,steps,episodes,reward,length,solved,divergence,value_error,width,rate";
 
 impl Run {
     /// Prepara la carpeta de un entrenamiento nuevo.
@@ -86,10 +87,12 @@ impl Run {
 
     /// Apunta una vuelta.
     pub fn record(&mut self, report: &Report) -> Result<(), RunError> {
-        let (reward, length) = averages(&report.episodes)
-            .map_or_else(Default::default, |(r, l)| (r.to_string(), l.to_string()));
+        let average = averages(&report.episodes).map_or_else(
+            || ",,".to_owned(),
+            |a| format!("{},{},{}", a.reward, a.length, a.solved),
+        );
         let line = format!(
-            "{},{},{},{reward},{length},{},{},{},{}\n",
+            "{},{},{},{average},{},{},{},{}\n",
             report.iteration,
             report.steps,
             report.episodes.len(),
@@ -125,12 +128,25 @@ pub fn read_settings(path: &Path) -> Result<Settings, RunError> {
     toml::from_str(&text).map_err(|e| content(path, &e))
 }
 
-/// Ganancia y pasos de media, si hay algún episodio.
-pub fn averages(episodes: &[Episode]) -> Option<(f64, f64)> {
-    let count = episodes.len() as f64;
-    let reward: f64 = episodes.iter().map(|e| e.reward).sum();
-    let steps: f64 = episodes.iter().map(|e| f64::from(e.steps)).sum();
-    (!episodes.is_empty()).then(|| (reward / count, steps / count))
+/// Cómo fueron unos cuantos episodios, de media.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Average {
+    pub reward: f64,
+    pub length: f64,
+    /// Qué parte acabó como se quería.
+    pub solved: f64,
+}
+
+/// La media, si hay algún episodio.
+pub fn averages(episodes: &[Episode]) -> Option<Average> {
+    let average = |value: fn(&Episode) -> f64| {
+        episodes.iter().map(value).sum::<f64>() / episodes.len() as f64
+    };
+    (!episodes.is_empty()).then(|| Average {
+        reward: average(|e| e.reward),
+        length: average(|e| f64::from(e.steps)),
+        solved: average(|e| f64::from(u8::from(e.solved))),
+    })
 }
 
 fn at(path: &Path) -> impl FnOnce(io::Error) -> RunError {
@@ -232,8 +248,22 @@ mod tests {
     #[test]
     fn averages_need_something_to_average() {
         assert_eq!(averages(&[]), None);
-        let episode = |reward, steps| Episode { reward, steps };
-        let episodes = [episode(1.0, 10), episode(4.0, 20)];
-        assert_eq!(averages(&episodes), Some((2.5, 15.0)));
+        let episode = |reward, steps, solved| Episode {
+            reward,
+            steps,
+            solved,
+        };
+        let episodes = [
+            episode(1.0, 10, true),
+            episode(4.0, 20, false),
+            episode(4.0, 30, false),
+            episode(3.0, 40, false),
+        ];
+        let expected = Average {
+            reward: 3.0,
+            length: 25.0,
+            solved: 0.25,
+        };
+        assert_eq!(averages(&episodes), Some(expected));
     }
 }

@@ -142,6 +142,7 @@ pub fn evaluate<E: Environment>(
         let mut episode = Episode {
             reward: 0.0,
             steps: 0,
+            solved: false,
         };
         loop {
             policy.act(&observation, &mut tape, &mut action);
@@ -153,6 +154,7 @@ pub fn evaluate<E: Environment>(
                 break;
             }
         }
+        episode.solved = task.solved();
         played.push(episode);
     }
     Ok(played)

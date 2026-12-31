@@ -55,6 +55,9 @@ enum Order {
         episodes: u32,
         #[arg(long, default_value_t = 0)]
         seed: u64,
+        /// How different robots are from each other, compared with those of the training
+        #[arg(long, default_value_t = 1.0)]
+        variety: f64,
     },
 }
 
@@ -111,11 +114,13 @@ fn obey(order: Order) -> Result<(), Failure> {
             policy,
             episodes,
             seed,
+            variety,
         } => {
             let Lesson { task, policy } = read_lesson(&policy)?;
-            match task.build()? {
+            match task.build(variety)? {
                 Task::Pendulum(task) => examine(&policy, task, episodes, seed),
                 Task::CartPole(task) => examine(&policy, task, episodes, seed),
+                Task::Reach(task) => examine(&policy, task, episodes, seed),
             }
         }
     }
@@ -146,9 +151,10 @@ fn teach(
     saved: Option<Checkpoint>,
     limit: Option<Duration>,
 ) -> Result<(), Failure> {
-    match settings.task.build()? {
+    match settings.task.build(1.0)? {
         Task::Pendulum(task) => train(run, settings, saved, limit, &task),
         Task::CartPole(task) => train(run, settings, saved, limit, &task),
+        Task::Reach(task) => train(run, settings, saved, limit, &task),
     }
 }
 
@@ -185,13 +191,20 @@ fn train<E: Environment + Clone>(
             policy: trainer.policy().clone(),
         };
         run.save(&saved, &lesson)?;
-        let (reward, length) = averages(&lately).map_or_else(
-            || ("-".to_owned(), "-".to_owned()),
-            |(reward, length)| (format!("{reward:.2}"), format!("{length:.0}")),
+        let lesson = averages(&lately).map_or_else(
+            || "no episode ended".to_owned(),
+            |a| {
+                format!(
+                    "reward {:.2}  length {:.0}  solved {:.0} %",
+                    a.reward,
+                    a.length,
+                    100.0 * a.solved
+                )
+            },
         );
         lately.clear();
         println!(
-            "iteration {}/{}  steps {}  reward {reward}  length {length}  width {:.3}  {:.0} s",
+            "iteration {}/{}  steps {}  {lesson}  width {:.3}  {:.0} s",
             report.iteration,
             settings.iterations,
             report.steps,
@@ -215,20 +228,20 @@ fn examine<E: Environment>(
     if !policy.fits(task.observation_size(), task.action_size()) {
         return Err(Failure::Misfit);
     }
-    let longest = task.longest_episode();
     let played = evaluate(policy, &mut task, episodes as usize, seed, |_| {})?;
     let mut rewards: Vec<f64> = played.iter().map(|episode| episode.reward).collect();
     rewards.sort_by(f64::total_cmp);
-    if let Some((reward, length)) = averages(&played) {
-        let whole = played.iter().filter(|e| e.steps == longest).count();
+    if let Some(average) = averages(&played) {
+        let solved = played.iter().filter(|episode| episode.solved).count();
         println!("episodes  {episodes}");
         println!(
-            "reward    {reward:.2} on average, from {:.2} to {:.2}",
+            "reward    {:.2} on average, from {:.2} to {:.2}",
+            average.reward,
             rewards[0],
             rewards[rewards.len() - 1]
         );
-        println!("length    {length:.1} steps on average");
-        println!("to the end {whole}/{episodes}");
+        println!("length    {:.1} steps on average", average.length);
+        println!("solved    {solved}/{episodes}");
     }
     Ok(())
 }
