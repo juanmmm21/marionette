@@ -6,7 +6,7 @@ mod common;
 use common::{HINGE, SLIDER, body, chain};
 use mn_math::Vec3;
 use mn_model::Base;
-use mn_physics::{Loads, Simulation};
+use mn_physics::{Loads, Settings, Simulation};
 
 #[global_allocator]
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;
@@ -23,7 +23,7 @@ fn a_step_reserves_no_memory() {
         ],
     );
     let loads = Loads::new(&model, Vec3::Z * -9.81);
-    let mut simulation = Simulation::new(model, 1e-3).unwrap();
+    let mut simulation = Simulation::new(model, Settings::new(1e-3)).unwrap();
 
     let _profiler = dhat::Profiler::builder().testing().build();
     let before = dhat::HeapStats::get().total_blocks;
