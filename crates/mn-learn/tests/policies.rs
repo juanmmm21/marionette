@@ -2,7 +2,7 @@
 //! la física los estropea, se ve aquí.
 #![allow(clippy::unwrap_used)]
 
-use mn_learn::tasks::{Hop, Order, Reach, Variety, Walk};
+use mn_learn::tasks::{Hop, Order, Pick, Reach, Start, Variety, Walk};
 use mn_learn::{Audit, Environment, Policy, evaluate};
 use serde_json::Value;
 
@@ -140,4 +140,29 @@ fn the_quadruped_walks_where_it_is_told_and_stays_up_when_pushed() {
     for lifted in lifted {
         assert!(f64::from(lifted) > 0.1 * f64::from(looked));
     }
+}
+
+#[test]
+fn the_arm_leaves_the_cube_on_the_pedestal() {
+    let policy = learned(include_str!("../../../policies/pick.json"), "pick");
+    let task = Pick::new(Variety::USUAL, Start::Beginning).unwrap();
+    let mut highest = 0.0f64;
+    let (solved, audit) = examine(&policy, task, |task| {
+        let cube = task.cube().position;
+        highest = highest.max(cube.z);
+        if task.solved() {
+            let away = cube - Pick::goal();
+            assert!(away.x.hypot(away.y) < 0.025 && away.z.abs() < 0.004);
+        }
+    });
+    println!("solved {solved}, highest {highest}, {audit:?}");
+    // En los exámenes largos acierta el 99 %: con cuarenta, menos de 37 sería muy raro.
+    assert!(solved >= 37, "{solved}");
+    // En el pedestal, el centro del cubo queda a siete centímetros: para dejarlo hay que pasar por encima.
+    assert!(highest > 0.07, "{highest}");
+    assert!(audit.created_energy < 0.05, "{audit:?}");
+    // Un cubo que gira entre los dedos se mete algo, y con cien repasos al dedo le sobra algo de fuerza de sus ocho
+    // newtons. El ADR 0022 mide las dos cosas, y que el brazo acierta igual sin ellas.
+    assert!(audit.overlap < 2e-3, "{audit:?}");
+    assert!(audit.excess_effort < 0.4, "{audit:?}");
 }
