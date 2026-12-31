@@ -3,16 +3,18 @@
 
 mod stage;
 
-pub use stage::{FRICTION, GRAVITY, ROBOTS, Stage, StageError, TIMESTEP};
+pub use stage::{FRICTION, GRAVITY, Mind, ORDER, Stage, StageError, TASKS};
+
+use mn_learn::tasks::{SECONDS_PER_ACTION, TIMESTEP};
 
 use mn_math::Vec3;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
-/// Los robots que se pueden sacar.
-#[wasm_bindgen(js_name = robotNames)]
+/// Lo que saben hacer los robots.
+#[wasm_bindgen(js_name = taskNames)]
 #[must_use]
-pub fn robot_names() -> Vec<String> {
-    ROBOTS.iter().map(|robot| robot.name.to_owned()).collect()
+pub fn task_names() -> Vec<String> {
+    TASKS.map(str::to_owned).to_vec()
 }
 
 /// La gravedad con la que empieza todo, en metros por segundo al cuadrado.
@@ -29,7 +31,7 @@ pub fn default_friction() -> f64 {
     FRICTION
 }
 
-/// Un robot en un suelo.
+/// Un robot haciendo lo suyo.
 #[wasm_bindgen]
 pub struct Simulation(Stage);
 
@@ -37,13 +39,51 @@ pub struct Simulation(Stage);
 impl Simulation {
     /// # Errors
     ///
-    /// Si no hay ningún robot que se llame así.
+    /// Si no hay ninguna tarea que se llame así.
     #[wasm_bindgen(constructor)]
-    pub fn new(robot: &str) -> Result<Self, JsError> {
-        Ok(Self(Stage::new(robot)?))
+    pub fn new(task: &str) -> Result<Self, JsError> {
+        Ok(Self(Stage::new(task)?))
     }
 
-    /// Cuatro números por forma: el tipo (0 esfera, 1 cápsula, 2 caja, 3 articulación) y sus medidas.
+    /// Le da lo que ha aprendido, de menos a más.
+    ///
+    /// # Errors
+    ///
+    /// Si el fichero está mal o es de otra tarea.
+    pub fn teach(&mut self, levels: &[u8]) -> Result<(), JsError> {
+        Ok(self.0.teach(levels)?)
+    }
+
+    /// Tres números por nivel aprendido: los segundos que había practicado, los exámenes que aprobó y los
+    /// que hizo.
+    #[must_use]
+    pub fn levels(&self) -> Vec<f64> {
+        let numbers = |level: &mn_learn::Level| {
+            // La red ve una vez cada acción, y todo lo que ha visto está contado.
+            let practice = level.policy.sight.count() * SECONDS_PER_ACTION;
+            [practice, level.solved.into(), level.exams.into()]
+        };
+        self.0.levels().iter().flat_map(numbers).collect()
+    }
+
+    /// Con lo que sabe: 0 es nada, que es moverse al azar, y luego cada nivel aprendido.
+    ///
+    /// # Errors
+    ///
+    /// Si no se le ha enseñado ese nivel.
+    #[wasm_bindgen(js_name = setLevel)]
+    pub fn set_level(&mut self, level: usize) -> Result<(), JsError> {
+        let mind = level.checked_sub(1).map_or(Mind::Chance, Mind::Learned);
+        Ok(self.0.set_mind(mind)?)
+    }
+
+    /// Le pide que avance, en metros por segundo, y que gire hacia su izquierda, en radianes por segundo.
+    pub fn steer(&mut self, ahead: f64, turn: f64) {
+        self.0.steer(ahead, turn);
+    }
+
+    /// Cinco números por forma: el tipo (0 esfera, 1 cápsula, 2 caja, 3 articulación), sus medidas y de qué
+    /// hace (0 cuerpo, 1 articulación, 2 cosa suelta, 3 decorado, 4 lo que busca).
     #[must_use]
     pub fn shapes(&self) -> Vec<f32> {
         self.0.shapes()

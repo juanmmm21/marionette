@@ -469,9 +469,11 @@ dependencies = [
 name = "mn-wasm"
 version = "0.1.0"
 dependencies = [
+ "mn-learn",
  "mn-math",
  "mn-model",
  "mn-physics",
+ "serde_json",
  "thiserror",
  "wasm-bindgen",
 ]
