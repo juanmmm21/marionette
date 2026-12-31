@@ -822,7 +822,7 @@ fn a_leaning_rod_that_slides_is_solved() {
     let mut spinning = 0;
     for friction in [0.3, 0.8, 1.5, 3.0] {
         for degrees in (-80..=80).step_by(5) {
-            for speed in [-3.0, 3.0] {
+            for (speed, heading) in [(-3.0, 0.0), (3.0, 0.0), (-3.0, 0.7), (3.0, 0.7)] {
                 let lean = f64::from(degrees).to_radians();
                 let model = Model::new(&ModelSpec {
                     name: "rod".to_owned(),
@@ -844,15 +844,18 @@ fn a_leaning_rod_that_slides_is_solved() {
                 world.add_plane(Plane::GROUND, friction).unwrap();
                 let id = world.add_robot(model);
                 let base = world.robot_mut(id).state_mut().base.as_mut().unwrap();
-                base.orientation = UnitQuat::from_rotation_vector(Vec3::Y * lean);
+                // Mirando a los ejes del mundo y torcido, para que las dos direcciones de deslizar se mezclen.
+                let facing = UnitQuat::from_rotation_vector(Vec3::Z * heading);
+                let along = facing.to_rotation() * Vec3::X;
+                base.orientation = facing * UnitQuat::from_rotation_vector(Vec3::Y * lean);
                 base.position = Vec3::Z * (half * lean.cos() + 0.01);
                 // Hacia abajo y de lado, en los ejes del cuerpo.
-                let falling = Vec3::new(speed, 0.0, -1.0);
+                let falling = along * speed - Vec3::Z;
                 base.velocity.linear = base.orientation.to_rotation().inverse() * falling;
                 world.step().unwrap();
                 assert!(
                     world.residual() <= 1e-10,
-                    "{friction} {degrees} {speed}: {:e}",
+                    "{friction} {degrees} {speed} {heading}: {:e}",
                     world.residual()
                 );
                 // La punta no entra en el suelo, y si resbala, el rozamiento es el que toca y la frena.
@@ -861,15 +864,16 @@ fn a_leaning_rod_that_slides_is_solved() {
                 let turn = base.orientation.to_rotation();
                 let tip = turn * base.velocity.velocity_at(Vec3::Z * -half);
                 let slip = tip + (turn * base.velocity.angular).cross(Vec3::Z * -0.01);
-                let (force, pull) = (contact.force, contact.force.x);
+                let (force, pull) = (contact.force, contact.force.dot(along));
+                let slip = slip.dot(along);
                 assert!(force.z >= 0.0 && tip.z > -0.02, "{force:?} {tip:?}");
                 assert!(pull.abs() <= friction * force.z * (1.0 + 1e-9));
-                if slip.x.abs() > 0.05 && force.z > 0.0 {
-                    assert!((pull + slip.x.signum() * friction * force.z).abs() < 1e-6 * force.z);
+                if slip.abs() > 0.05 && force.z > 0.0 {
+                    assert!((pull + slip.signum() * friction * force.z).abs() < 1e-6 * force.z);
                     spinning += 1;
                 }
             }
         }
     }
-    assert!(spinning > 50, "{spinning}");
+    assert!(spinning > 100, "{spinning}");
 }
