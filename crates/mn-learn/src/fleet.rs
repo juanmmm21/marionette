@@ -86,10 +86,9 @@ impl<E: Environment> Fleet<E> {
         }
         let slots: Vec<_> = environments
             .into_iter()
-            .zip(0..)
-            .map(|(environment, stream)| Slot {
+            .map(|environment| Slot {
                 environment,
-                random: Random::new(seed, stream),
+                random: Random::new(seed, 0),
                 running: NEW,
                 reward: 0.0,
                 end: None,
@@ -105,15 +104,35 @@ impl<E: Environment> Fleet<E> {
             observations: vec![0.0; numbers],
             finals: vec![0.0; numbers],
         };
-        let sights = fleet.observations.par_chunks_exact_mut(observation_size);
-        let outcomes = fleet
+        fleet.restart(seed)?;
+        Ok(fleet)
+    }
+
+    /// Lo deja todo como recién creado con esta semilla.
+    ///
+    /// # Errors
+    ///
+    /// Si alguna copia no puede empezar.
+    pub fn restart(&mut self, seed: u64) -> Result<(), FleetError> {
+        for (slot, stream) in self.slots.iter_mut().zip(0..) {
+            slot.random = Random::new(seed, stream);
+            slot.running = NEW;
+            slot.reward = 0.0;
+            slot.end = None;
+            slot.finished = None;
+            slot.cut = None;
+        }
+        self.finals.fill(0.0);
+        let sights = self
+            .observations
+            .par_chunks_exact_mut(self.observation_size);
+        let outcomes = self
             .slots
             .par_iter_mut()
             .zip(sights)
             .map(|(slot, sight)| slot.environment.reset(&mut slot.random, sight))
             .collect();
-        first_error(outcomes)?;
-        Ok(fleet)
+        first_error(outcomes)
     }
 
     /// Cuántas copias hay.

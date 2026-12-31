@@ -2,6 +2,7 @@ use std::fmt::Debug;
 use std::iter::Sum;
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub};
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::Random;
@@ -79,16 +80,37 @@ pub enum NetworkError {
         expected: usize,
         actual: usize,
     },
+    #[error("the parameters of a network have to be finite")]
+    NotFinite,
 }
 
 /// Capas en las que todo se conecta con todo, con `tanh` entre una y otra.
 ///
 /// Los parámetros van seguidos, capa a capa: primero los pesos, con los de cada entrada juntos, y luego los
 /// sesgos.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    try_from = "Parts<T>",
+    bound(deserialize = "T: Real + Deserialize<'de>")
+)]
 pub struct Network<T> {
     sizes: Vec<usize>,
     parameters: Vec<T>,
+}
+
+/// Lo mismo, tal como viene de un fichero.
+#[derive(Deserialize)]
+struct Parts<T> {
+    sizes: Vec<usize>,
+    parameters: Vec<T>,
+}
+
+impl<T: Real> TryFrom<Parts<T>> for Network<T> {
+    type Error = NetworkError;
+
+    fn try_from(parts: Parts<T>) -> Result<Self, NetworkError> {
+        Self::from_parameters(&parts.sizes, parts.parameters)
+    }
 }
 
 /// Lo que hay que recordar de una pasada para poder volver. Se aprovecha de una vez para otra.
@@ -128,7 +150,7 @@ impl<T: Real> Network<T> {
     ///
     /// # Errors
     ///
-    /// Si los tamaños no valen o no tocan esos parámetros.
+    /// Si los tamaños no valen, no tocan esos parámetros o alguno no es finito.
     pub fn from_parameters(sizes: &[usize], parameters: Vec<T>) -> Result<Self, NetworkError> {
         check(sizes)?;
         let expected = count(sizes);
@@ -138,6 +160,9 @@ impl<T: Real> Network<T> {
                 expected,
                 actual: parameters.len(),
             });
+        }
+        if !parameters.iter().all(|x| x.to_f64().is_finite()) {
+            return Err(NetworkError::NotFinite);
         }
         Ok(Self {
             sizes: sizes.to_vec(),

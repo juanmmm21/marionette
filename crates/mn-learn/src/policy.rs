@@ -1,12 +1,13 @@
 use std::f64::consts::PI;
 
 use mn_physics::WorldError;
+use serde::{Deserialize, Serialize};
 
 use crate::network::Real;
 use crate::{Environment, Episode, Network, Normalizer, Random, Tape};
 
 /// Lo que hace el robot según lo que ve: una campana de Gauss alrededor de lo que da la red.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Policy {
     pub network: Network<f32>,
     /// Logaritmo de la desviación de cada acción.
@@ -15,6 +16,17 @@ pub struct Policy {
 }
 
 impl Policy {
+    /// Si las tres partes son de un robot que ve y hace estas cantidades de cosas.
+    #[must_use]
+    pub fn fits(&self, observation_size: usize, action_size: usize) -> bool {
+        let sizes = self.network.sizes();
+        sizes[0] == observation_size
+            && sizes[sizes.len() - 1] == action_size
+            && self.log_widths.len() == action_size
+            && self.log_widths.iter().all(|width| width.is_finite())
+            && self.sight.size() == observation_size
+    }
+
     /// Lo que hace cuando no está probando: el centro de la campana. `observation` va sin normalizar.
     pub fn act(&self, observation: &[f32], tape: &mut Tape<f32>, action: &mut [f32]) {
         let mut seen = Vec::with_capacity(observation.len());

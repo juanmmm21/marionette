@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/marionette",
     "crates/mn-learn",
     "crates/mn-math",
     "crates/mn-model",
@@ -17,14 +18,20 @@ repository = "https://github.com/juanmmm21/marionette"
 publish = false
 
 [workspace.dependencies]
+mn-learn = { path = "crates/mn-learn" }
 mn-math = { path = "crates/mn-math" }
 mn-model = { path = "crates/mn-model" }
 mn-physics = { path = "crates/mn-physics" }
+clap = { version = "4", features = ["derive"] }
 dhat = "0.3"
 proptest = "1"
 rayon = "1"
 roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tempfile = "3"
 thiserror = "2"
+toml = "1"
 wasm-bindgen = "0.2"
 
 [workspace.lints.rust]

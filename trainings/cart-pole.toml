@@ -1,0 +1,4 @@
+# A cart that keeps a pole upright.
+task = "cart-pole"
+copies = 256
+iterations = 60

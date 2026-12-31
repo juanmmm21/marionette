@@ -1,4 +1,5 @@
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::policy::{divergence, log_chance};
@@ -8,7 +9,8 @@ use crate::{
 };
 
 /// Cómo se entrena.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Lo que miden las capas de en medio, en las dos redes.
     pub hidden: Vec<usize>,
@@ -65,6 +67,34 @@ pub enum TrainError {
     Fleet(#[from] FleetError),
     #[error("the gradient stopped being finite in iteration {iteration}")]
     Diverged { iteration: u64 },
+    #[error("what was saved does not belong to this training: {0} does not fit")]
+    Foreign(&'static str),
+}
+
+/// Todo lo que hace falta para seguir un entrenamiento más tarde, salvo los ajustes y las copias.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checkpoint {
+    iteration: u64,
+    steps: u64,
+    rate: f64,
+    /// Con lo que vuelven a empezar las copias.
+    fleet_seed: u64,
+    random: Random,
+    earnings: Normalizer,
+    policy: Policy,
+    critic: Network<f32>,
+    policy_optimizer: Adam<f32>,
+    width_optimizer: Adam<f32>,
+    critic_optimizer: Adam<f32>,
+}
+
+impl Checkpoint {
+    /// Las vueltas que se habían dado.
+    #[must_use]
+    pub const fn iteration(&self) -> u64 {
+        self.iteration
+    }
 }
 
 /// Cómo fue una vuelta de entrenamiento.
@@ -185,6 +215,88 @@ impl<E: Environment> Trainer<E> {
             fleet,
             config,
         })
+    }
+
+    /// Sigue un entrenamiento donde se guardó. Sale lo mismo que si no se hubiera parado.
+    ///
+    /// # Errors
+    ///
+    /// Si lo guardado no es de esta tarea y estos ajustes, o si las copias no pueden empezar.
+    pub fn resume(
+        environments: Vec<E>,
+        config: Config,
+        saved: Checkpoint,
+    ) -> Result<Self, TrainError> {
+        let mut trainer = Self::new(environments, config, saved.fleet_seed)?;
+        let (sees, does) = (
+            trainer.fleet.observation_size(),
+            trainer.fleet.action_size(),
+        );
+        let same = |a: &Network<f32>, b: &Network<f32>| a.sizes() == b.sizes();
+        let belongs = [
+            (
+                "the policy",
+                saved.policy.fits(sees, does)
+                    && same(&saved.policy.network, &trainer.policy.network),
+            ),
+            ("the value network", same(&saved.critic, &trainer.critic)),
+            (
+                "the optimizer",
+                saved.policy_optimizer.size() == trainer.policy_optimizer.size()
+                    && saved.width_optimizer.size() == trainer.width_optimizer.size()
+                    && saved.critic_optimizer.size() == trainer.critic_optimizer.size(),
+            ),
+            ("the scale of the rewards", saved.earnings.size() == 1),
+            (
+                "the learning rate",
+                saved.rate.is_finite() && saved.rate > 0.0,
+            ),
+        ];
+        if let Some((name, _)) = belongs.into_iter().find(|(_, fine)| !fine) {
+            return Err(TrainError::Foreign(name));
+        }
+        trainer.iteration = saved.iteration;
+        trainer.steps = saved.steps;
+        trainer.rate = saved.rate;
+        trainer.random = saved.random;
+        trainer.earnings = saved.earnings;
+        trainer.policy = saved.policy;
+        trainer.critic = saved.critic;
+        trainer.policy_optimizer = saved.policy_optimizer;
+        trainer.width_optimizer = saved.width_optimizer;
+        trainer.critic_optimizer = saved.critic_optimizer;
+        Ok(trainer)
+    }
+
+    /// Lo que hay que guardar para seguir más tarde. Todas las copias empiezan un episodio nuevo, también en este
+    /// entrenamiento, para que los dos sigan igual sin guardar los mundos (ADR 0018).
+    ///
+    /// # Errors
+    ///
+    /// Si alguna copia no puede volver a empezar.
+    pub fn checkpoint(&mut self) -> Result<Checkpoint, TrainError> {
+        let fleet_seed = self.random.bits();
+        self.fleet.restart(fleet_seed)?;
+        self.fleet.stagger();
+        self.earned.fill(0.0);
+        Ok(Checkpoint {
+            iteration: self.iteration,
+            steps: self.steps,
+            rate: self.rate,
+            fleet_seed,
+            random: self.random.clone(),
+            earnings: self.earnings.clone(),
+            policy: self.policy.clone(),
+            critic: self.critic.clone(),
+            policy_optimizer: self.policy_optimizer.clone(),
+            width_optimizer: self.width_optimizer.clone(),
+            critic_optimizer: self.critic_optimizer.clone(),
+        })
+    }
+
+    #[must_use]
+    pub const fn iteration(&self) -> u64 {
+        self.iteration
     }
 
     #[must_use]

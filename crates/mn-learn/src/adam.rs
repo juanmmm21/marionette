@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::network::Real;
 
 const FIRST: f64 = 0.9;
@@ -5,7 +7,7 @@ const SECOND: f64 = 0.999;
 
 /// El optimizador Adam: cada parámetro avanza según la media de sus derivadas partida por lo que suelen
 /// medir.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Adam<T> {
     means: Vec<T>,
     squares: Vec<T>,
@@ -21,6 +23,17 @@ impl<T: Real> Adam<T> {
             squares: vec![T::ZERO; parameters],
             steps: 0,
         }
+    }
+
+    /// Cuántos parámetros mueve, si sus cuentas son posibles.
+    pub(crate) fn size(&self) -> Option<usize> {
+        let possible = self.means.len() == self.squares.len()
+            && self.means.iter().all(|x| x.to_f64().is_finite())
+            && self
+                .squares
+                .iter()
+                .all(|x| x.to_f64().is_finite() && *x >= T::ZERO);
+        possible.then_some(self.means.len())
     }
 
     /// Mueve `parameters` cuesta abajo. `rate` es lo que se mueve, más o menos, cada uno.

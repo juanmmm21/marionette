@@ -13,10 +13,12 @@ mn-math.workspace = true
 mn-model.workspace = true
 mn-physics.workspace = true
 rayon.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

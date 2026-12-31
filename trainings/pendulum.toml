@@ -1,0 +1,4 @@
+# A pendulum with a motor too weak to lift it: it has to swing first.
+task = "pendulum"
+copies = 256
+iterations = 100

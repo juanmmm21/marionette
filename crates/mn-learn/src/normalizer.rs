@@ -1,13 +1,33 @@
+use serde::{Deserialize, Serialize};
+
 /// A cuántas desviaciones se corta lo que se ve.
 const FURTHEST: f64 = 10.0;
 
 /// La media y la desviación de cada número que se ha visto, para dejarlos todos alrededor de cero.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "Parts")]
 pub struct Normalizer {
     count: f64,
     means: Vec<f64>,
     /// Sumas de los cuadrados de lo que se aparta cada uno de su media.
     spreads: Vec<f64>,
+}
+
+/// Lo mismo, tal como viene de un fichero.
+#[derive(Deserialize)]
+struct Parts {
+    count: f64,
+    means: Vec<f64>,
+    spreads: Vec<f64>,
+}
+
+impl TryFrom<Parts> for Normalizer {
+    type Error = &'static str;
+
+    fn try_from(parts: Parts) -> Result<Self, Self::Error> {
+        Self::from_parts(parts.count, parts.means, parts.spreads)
+            .ok_or("these cannot be the mean and the spread of anything")
+    }
 }
 
 impl Normalizer {

@@ -1,8 +1,10 @@
 use std::f64::consts::TAU;
 
+use serde::{Deserialize, Serialize};
+
 /// Generador xoshiro256++. Está aquí para que cambiar de versión de una dependencia no cambie los
 /// entrenamientos viejos. No sirve para nada secreto.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Random {
     state: [u64; 4],
 }
