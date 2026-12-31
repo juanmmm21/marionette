@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
-use mn_learn::tasks::TaskError;
+use mn_learn::tasks::{Start, TaskError};
 use mn_learn::{Audit, Checkpoint, Environment, Policy, TrainError, Trainer, evaluate};
 use mn_physics::WorldError;
 use thiserror::Error;
@@ -117,12 +117,13 @@ fn obey(order: Order) -> Result<(), Failure> {
             variety,
         } => {
             let Lesson { task, policy } = read_lesson(&policy)?;
-            match task.build(variety)? {
+            match task.build(variety, Start::Beginning)? {
                 Task::Pendulum(task) => examine(&policy, task, episodes, seed),
                 Task::CartPole(task) => examine(&policy, task, episodes, seed),
                 Task::Reach(task) => examine(&policy, *task, episodes, seed),
                 Task::Hop(task) => examine(&policy, *task, episodes, seed),
                 Task::Walk(task) => examine(&policy, *task, episodes, seed),
+                Task::Pick(task) => examine(&policy, *task, episodes, seed),
             }
         }
     }
@@ -153,12 +154,13 @@ fn teach(
     saved: Option<Checkpoint>,
     limit: Option<Duration>,
 ) -> Result<(), Failure> {
-    match settings.task.build(1.0)? {
+    match settings.task.build(1.0, Start::Anywhere)? {
         Task::Pendulum(task) => train(run, settings, saved, limit, &task),
         Task::CartPole(task) => train(run, settings, saved, limit, &task),
         Task::Reach(task) => train(run, settings, saved, limit, &*task),
         Task::Hop(task) => train(run, settings, saved, limit, &*task),
         Task::Walk(task) => train(run, settings, saved, limit, &*task),
+        Task::Pick(task) => train(run, settings, saved, limit, &*task),
     }
 }
 

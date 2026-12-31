@@ -16,6 +16,8 @@ pub(super) struct Actor {
     pub world: World,
     robot: RobotId,
     floor: PlaneId,
+    /// Las cosas sueltas que hay con él.
+    props: Vec<RobotId>,
     pub motors: Vec<Muscle>,
     /// Newtons que empujan a la base, en los ejes del mundo.
     push: Vec3,
@@ -139,6 +141,7 @@ impl Actor {
         Ok(Self {
             robot: id,
             floor,
+            props: Vec::new(),
             motors,
             inertias,
             push: Vec3::ZERO,
@@ -223,6 +226,13 @@ impl Actor {
     /// Empuja la base, si va suelta, hasta que se cambie. En newtons y en los ejes del mundo.
     pub fn push(&mut self, force: Vec3) {
         self.push = force;
+    }
+
+    /// Añade al mundo algo suelto.
+    pub fn add_prop(&mut self, model: Model) -> RobotId {
+        let id = self.world.add_robot(model);
+        self.props.push(id);
+        id
     }
 
     /// Lo que pesa ahora el robot entero.
@@ -327,13 +337,17 @@ impl Actor {
 
     fn energy(&mut self) -> Result<f64, WorldError> {
         let (gravity, step) = (self.world.gravity(), self.world.steps());
-        let robot = self.robot_mut();
-        let energy = robot.energy(gravity).map_err(|source| WorldError::Step {
-            step,
-            robot: robot.model().name().to_owned(),
-            source,
-        })?;
-        Ok(energy.total())
+        let mut total = 0.0;
+        for &id in std::iter::once(&self.robot).chain(&self.props) {
+            let robot = self.world.robot_mut(id);
+            let energy = robot.energy(gravity).map_err(|source| WorldError::Step {
+                step,
+                robot: robot.model().name().to_owned(),
+                source,
+            })?;
+            total += energy.total();
+        }
+        Ok(total)
     }
 
     /// Posición y velocidad de la articulación de un motor.

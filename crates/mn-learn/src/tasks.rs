@@ -4,6 +4,7 @@ mod actor;
 mod cart_pole;
 mod hop;
 mod pendulum;
+mod pick;
 mod reach;
 mod walk;
 
@@ -11,6 +12,7 @@ pub use actor::Variety;
 pub use cart_pole::CartPole;
 pub use hop::Hop;
 pub use pendulum::Pendulum;
+pub use pick::{Pick, Start};
 pub use reach::Reach;
 pub use walk::{Order, Walk};
 
