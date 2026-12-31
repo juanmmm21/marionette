@@ -1,0 +1,4 @@
+# Con instrucciones de hace más de diez años las redes van casi al doble, y el resultado es el mismo bit a bit
+# (ADR 0024). En un procesador anterior a 2013, quitar esta línea.
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-cpu=x86-64-v3"]
