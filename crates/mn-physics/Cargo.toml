@@ -19,3 +19,8 @@ proptest.workspace = true
 
 [lints]
 workspace = true
+
+# Cuenta lo que reserva todo el programa, y el ejecutor de pruebas tiene otro hilo que también reserva.
+[[test]]
+name = "allocations"
+harness = false

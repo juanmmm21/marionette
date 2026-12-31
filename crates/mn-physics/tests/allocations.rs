@@ -1,4 +1,4 @@
-//! Dar un paso no reserva memoria. Va solo en su fichero porque cuenta lo que reserva todo el programa.
+//! Dar un paso no reserva memoria. Va en un programa sin más hilos porque cuenta lo que reserva entero.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -12,8 +12,7 @@ use mn_physics::{Pull, Settings, World};
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;
 
 /// Una base suelta con un brazo que cae encima de otra igual y del suelo.
-#[test]
-fn a_step_reserves_no_memory() {
+fn main() {
     let shape = Shape::Box {
         half_size: Vec3::new(0.2, 0.2, 0.1),
     };
@@ -73,4 +72,5 @@ fn a_step_reserves_no_memory() {
     assert!(most >= 8, "only {most} contacts");
     drop(std::hint::black_box(vec![0u8; 16]));
     assert_eq!(dhat::HeapStats::get().total_blocks, before + 1);
+    println!("a step reserves no memory: ok");
 }
