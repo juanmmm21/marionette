@@ -4,6 +4,8 @@
 node_modules/
 /web/dist/
 /web/src/wasm/
+/web/test-results/
+/web/playwright-report/
 
 # Entrenamientos locales: solo se suben a mano las políticas que usa la demo
 /runs/
