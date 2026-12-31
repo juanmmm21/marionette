@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 mn-math.workspace = true
+roxmltree.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

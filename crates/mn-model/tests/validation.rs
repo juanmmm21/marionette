@@ -4,7 +4,7 @@
 use mn_math::{RigidInertia, Rotation, SymMat3, Transform, UnitVec3, Vec3};
 use mn_model::{
     Base, Collider, JointKind, JointLimits, JointSpec, LinkId, LinkSpec, Model, ModelError,
-    ModelSpec, Shape,
+    ModelSpec, Plane, Shape,
 };
 
 const FREE: JointLimits = JointLimits::UNLIMITED;
@@ -271,6 +271,40 @@ fn shapes_must_be_possible() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn every_measure_of_a_shape_counts() {
+    let capsule = |radius, half_length| Shape::Capsule {
+        radius,
+        half_length,
+    };
+    let half = |x, y, z| Shape::Box {
+        half_size: Vec3::new(x, y, z),
+    };
+    for good in [capsule(0.1, 0.2), half(0.1, 0.2, 0.3)] {
+        assert!(good.is_valid(), "{good:?}");
+    }
+    for bad in [
+        capsule(0.0, 0.2),
+        capsule(0.1, 0.0),
+        capsule(0.1, f64::INFINITY),
+        half(0.0, 0.2, 0.3),
+        half(0.1, -0.2, 0.3),
+        half(0.1, 0.2, f64::NAN),
+    ] {
+        assert!(!bad.is_valid(), "{bad:?}");
+    }
+}
+
+#[test]
+fn a_plane_measures_from_its_surface() {
+    let floor = Plane {
+        normal: UnitVec3::Z,
+        offset: 0.5,
+    };
+    assert_eq!(floor.distance(Vec3::new(7.0, -3.0, 2.0)), 1.5);
+    assert_eq!(floor.distance(Vec3::new(7.0, -3.0, 0.25)), -0.25);
 }
 
 #[test]

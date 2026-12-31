@@ -15,6 +15,7 @@ mn-math = { path = "crates/mn-math" }
 mn-model = { path = "crates/mn-model" }
 dhat = "0.3"
 proptest = "1"
+roxmltree = "0.21"
 thiserror = "2"
 
 [workspace.lints.rust]
