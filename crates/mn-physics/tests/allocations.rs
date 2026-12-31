@@ -6,7 +6,7 @@ mod common;
 use common::{HINGE, body};
 use mn_math::{Rotation, Transform, Vec3};
 use mn_model::{Base, Collider, JointSpec, LinkSpec, Model, ModelSpec, Plane, Shape};
-use mn_physics::{Settings, World};
+use mn_physics::{Pull, Settings, World};
 
 #[global_allocator]
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;
@@ -49,6 +49,16 @@ fn a_step_reserves_no_memory() {
         let id = world.add_robot(model.clone());
         let base = world.robot_mut(id).state_mut().base.as_mut().unwrap();
         base.position = Vec3::Z * height;
+        let link = model.link_ids().last().unwrap();
+        let pull = Pull {
+            link,
+            point: Vec3::ZERO,
+            target: Vec3::X,
+            stiffness: 20.0,
+            damping: 2.0,
+            limit: 5.0,
+        };
+        world.robot_mut(id).set_pull(Some(pull)).unwrap();
     }
 
     let _profiler = dhat::Profiler::builder().testing().build();

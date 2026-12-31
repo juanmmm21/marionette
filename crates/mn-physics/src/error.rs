@@ -32,6 +32,8 @@ pub enum WorldError {
         "a piece of scenery needs a finite pose, positive sizes and a friction of zero or more"
     )]
     InvalidObstacle,
+    #[error("a pull needs finite numbers, and none of its strengths can be negative")]
+    InvalidPull,
     #[error("a command for joint \"{0}\" is not finite")]
     InvalidCommand(String),
     /// El primer paso es el cero.

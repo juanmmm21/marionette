@@ -31,5 +31,5 @@ pub use error::{DynamicsError, WorldError};
 pub use joint::{Command, JointPhysics, Motor};
 pub use mass_matrix::MassMatrix;
 pub use quantities::{Acceleration, Efforts, Energy, FloatingBase, Loads, State};
-pub use robot::Robot;
-pub use world::{ContactForce, RobotId, Settings, Side, World};
+pub use robot::{Pull, Robot};
+pub use world::{ContactForce, PlaneId, RobotId, Settings, Side, World};

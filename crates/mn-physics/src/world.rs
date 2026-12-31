@@ -35,6 +35,10 @@ impl Settings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RobotId(usize);
 
+/// Cuál de los planos de un [`World`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaneId(usize);
+
 /// De quién es una de las dos formas de un contacto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
@@ -184,7 +188,7 @@ impl World {
     /// # Errors
     ///
     /// Si algún número no puede ser.
-    pub fn add_plane(&mut self, plane: Plane, friction: f64) -> Result<(), WorldError> {
+    pub fn add_plane(&mut self, plane: Plane, friction: f64) -> Result<PlaneId, WorldError> {
         if !plane.offset.is_finite() || !friction.is_finite() || friction < 0.0 {
             return Err(WorldError::InvalidObstacle);
         }
@@ -194,6 +198,23 @@ impl World {
             self.add_pair(Pair::Plane(solid, index));
         }
         self.make_room();
+        Ok(PlaneId(index))
+    }
+
+    /// Cambia el rozamiento de un plano.
+    ///
+    /// # Errors
+    ///
+    /// Si es negativo o no es finito.
+    ///
+    /// # Panics
+    ///
+    /// Si el plano es de otro mundo con más planos.
+    pub fn set_plane_friction(&mut self, id: PlaneId, friction: f64) -> Result<(), WorldError> {
+        if !friction.is_finite() || friction < 0.0 {
+            return Err(WorldError::InvalidObstacle);
+        }
+        self.planes[id.0].1 = friction;
         Ok(())
     }
 
