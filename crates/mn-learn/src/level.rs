@@ -126,21 +126,14 @@ impl Rest<'_> {
         self.take().map(u32::from_le_bytes)
     }
 
-    /// Lo comprueba antes de reservar sitio: la cuenta viene del fichero.
-    fn room(&self, count: usize, size: usize) -> Result<(), LevelError> {
-        let enough = count.checked_mul(size).is_some_and(|n| n <= self.0.len());
-        enough.then_some(()).ok_or(LevelError::TooShort)
-    }
-
+    /// La cuenta viene del fichero: se lee de uno en uno, sin reservar sitio para lo que diga.
     fn singles(&mut self, count: usize) -> Result<Vec<f32>, LevelError> {
-        self.room(count, 4)?;
         (0..count)
             .map(|_| self.take().map(f32::from_le_bytes))
             .collect()
     }
 
     fn doubles(&mut self, count: usize) -> Result<Vec<f64>, LevelError> {
-        self.room(count, 8)?;
         (0..count)
             .map(|_| self.take().map(f64::from_le_bytes))
             .collect()
