@@ -268,6 +268,16 @@ impl World {
             .fold(0.0, |deepest, c| deepest.max(-c.contact.gap))
     }
 
+    /// Vuelve al principio todos los robots, como [`Robot::reset`], y olvida lo que se tocaba. Lo que venga
+    /// después sale igual que en un mundo recién hecho.
+    pub fn reset(&mut self) {
+        self.robots.iter_mut().for_each(Robot::reset);
+        self.past.clear();
+        self.contact_count = 0;
+        self.steps = 0;
+        self.residual = 0.0;
+    }
+
     /// Avanza un paso.
     ///
     /// # Errors

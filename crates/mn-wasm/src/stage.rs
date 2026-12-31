@@ -114,8 +114,6 @@ pub struct Stage {
     mass: f64,
     pull: Option<Pull>,
     shove: Option<Shove>,
-    /// Los pasos que llevaba el mundo cuando empezó de nuevo.
-    since: u64,
 }
 
 impl Stage {
@@ -182,7 +180,6 @@ impl Stage {
             home,
             targets,
             powered: true,
-            since: 0,
         };
         stage.reset()?;
         Ok(stage)
@@ -359,12 +356,11 @@ impl Stage {
     ///
     /// No debería: el robot ya aceptó las mismas órdenes al crearlo.
     pub fn reset(&mut self) -> Result<(), StageError> {
+        self.world.reset();
         let robot = self.world.robot_mut(self.robot);
-        robot.reset();
         robot.state_mut().clone_from(&self.home);
         self.pull = None;
         self.shove = None;
-        self.since = self.world.steps();
         self.set_powered(self.powered)
     }
 
@@ -390,7 +386,7 @@ impl Stage {
     /// Segundos desde el principio.
     #[must_use]
     pub fn time(&self) -> f64 {
-        (self.world.steps() - self.since) as f64 * TIMESTEP
+        self.world.steps() as f64 * TIMESTEP
     }
 }
 

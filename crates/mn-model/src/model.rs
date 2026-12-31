@@ -99,6 +99,24 @@ impl Model {
         (0..self.links.len()).map(LinkId)
     }
 
+    /// Cambia lo que pesa un eslabón. Si con eso algo se quedara sin inercia, no cambia nada.
+    ///
+    /// # Errors
+    ///
+    /// Si el robot no podría haberse creado así.
+    ///
+    /// # Panics
+    ///
+    /// Si `link` es de un robot con más eslabones que este.
+    pub fn set_inertia(&mut self, link: LinkId, inertia: RigidInertia) -> Result<(), ModelError> {
+        let before = std::mem::replace(&mut self.links[link.0].inertia, inertia);
+        let checked = check_inertias(self.base, &self.links);
+        if checked.is_err() {
+            self.links[link.0].inertia = before;
+        }
+        checked
+    }
+
     /// Cuántas articulaciones se mueven. No cuenta la base libre.
     #[must_use]
     pub const fn coordinate_count(&self) -> usize {

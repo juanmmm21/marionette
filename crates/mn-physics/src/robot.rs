@@ -1,4 +1,4 @@
-use mn_math::{ForceVec, MotionVec, Transform, UnitQuat, Vec3};
+use mn_math::{ForceVec, MotionVec, RigidInertia, Transform, UnitQuat, Vec3};
 use mn_model::{Base, Drive, LinkId, Model};
 
 use crate::factor::Factor;
@@ -176,6 +176,34 @@ impl Robot {
     /// motores se pide con [`command`](Self::command).
     pub fn efforts_mut(&mut self) -> &mut [f64] {
         &mut self.efforts
+    }
+
+    /// Cambia lo que pesa un eslabón, también con el robot en marcha.
+    ///
+    /// # Errors
+    ///
+    /// Si algo que se mueve se quedaría sin inercia. En ese caso no cambia nada.
+    ///
+    /// # Panics
+    ///
+    /// Si `link` es de un robot con más eslabones que este.
+    pub fn set_inertia(&mut self, link: LinkId, inertia: RigidInertia) -> Result<(), WorldError> {
+        self.dynamics.model_mut().set_inertia(link, inertia)?;
+        Ok(())
+    }
+
+    /// Lo que frena y mueve a una articulación. Nada, si es fija.
+    ///
+    /// # Panics
+    ///
+    /// Si `link` es de un robot con más eslabones que este.
+    #[must_use]
+    pub fn joint(&self, link: LinkId) -> Option<JointPhysics> {
+        let coordinate = self.model().links()[link.index()]
+            .joint
+            .as_ref()?
+            .coordinate?;
+        Some(self.joints[coordinate].physics)
     }
 
     /// Pone lo que frena y mueve a la articulación de `link`. Sus órdenes pendientes se pierden.

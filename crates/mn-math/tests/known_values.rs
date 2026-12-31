@@ -246,3 +246,30 @@ fn a_pose_is_finite_only_if_both_halves_are() {
     assert!(!Transform::new(broken, Vec3::X).is_finite());
     assert!(!Transform::new(turned, far).is_finite());
 }
+
+#[test]
+fn a_denser_body_weighs_more_everywhere() {
+    let body = |mass: f64| {
+        RigidInertia::new(
+            mass,
+            Vec3::new(0.1, -0.2, 0.3),
+            SymMat3::diagonal(0.3, 0.2, 0.4) * mass,
+        )
+    };
+    let twice = body(1.0).unwrap().scaled(2.0).unwrap();
+    let expected = body(2.0).unwrap();
+    // Una multiplicación más o menos.
+    assert!((twice.mass() - 2.0).abs() < 1e-15);
+    assert!((twice.first_moment() - expected.first_moment()).norm() < 1e-15);
+    let apart = (twice.rotational() + expected.rotational() * -1.0) * Vec3::new(1.0, 2.0, 3.0);
+    assert!(apart.norm() < 1e-14);
+    for factor in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(matches!(
+            body(1.0).unwrap().scaled(factor),
+            Err(MathError::InvalidMass(_))
+        ));
+    }
+    // La masa cabe, pero lo demás ya no.
+    let far = RigidInertia::new(1.0, Vec3::X * 1e150, SymMat3::ZERO).unwrap();
+    assert_eq!(far.scaled(1e100), Err(MathError::NonFiniteInertia));
+}

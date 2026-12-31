@@ -139,6 +139,28 @@ impl Add for RigidInertia {
     }
 }
 
+impl RigidInertia {
+    /// El mismo cuerpo hecho de algo `factor` veces más denso.
+    ///
+    /// # Errors
+    ///
+    /// Si deja de tener una masa positiva y finita.
+    pub fn scaled(self, factor: f64) -> Result<Self, MathError> {
+        let scaled = Self {
+            mass: self.mass * factor,
+            first_moment: self.first_moment * factor,
+            rotational: self.rotational * factor,
+        };
+        if !(scaled.mass.is_finite() && scaled.mass > 0.0) {
+            return Err(MathError::InvalidMass(scaled.mass));
+        }
+        if !(scaled.first_moment.is_finite() && scaled.rotational.is_finite()) {
+            return Err(MathError::NonFiniteInertia);
+        }
+        Ok(scaled)
+    }
+}
+
 impl AddAssign for RigidInertia {
     fn add_assign(&mut self, other: Self) {
         *self = *self + other;

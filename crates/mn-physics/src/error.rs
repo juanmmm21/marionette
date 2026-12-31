@@ -1,3 +1,5 @@
+use mn_math::MathError;
+use mn_model::ModelError;
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Error)]
@@ -34,6 +36,10 @@ pub enum WorldError {
     InvalidObstacle,
     #[error("a pull needs finite numbers, and none of its strengths can be negative")]
     InvalidPull,
+    #[error(transparent)]
+    Inertia(#[from] MathError),
+    #[error(transparent)]
+    Model(#[from] ModelError),
     #[error("a command for joint \"{0}\" is not finite")]
     InvalidCommand(String),
     /// El primer paso es el cero.

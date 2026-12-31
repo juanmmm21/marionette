@@ -69,6 +69,10 @@ impl Dynamics {
         &self.model
     }
 
+    pub(crate) const fn model_mut(&mut self) -> &mut Model {
+        &mut self.model
+    }
+
     /// Cómo acelera el robot si sus articulaciones hacen `efforts`, un número por coordenada.
     ///
     /// # Errors
