@@ -51,6 +51,11 @@ const TASKS: Record<string, Task> = {
     robot: 'Brazo',
     hint: 'Arrastra la bola rosa y el brazo irá detrás.',
   },
+  pick: {
+    title: 'Coger',
+    robot: 'Brazo',
+    hint: 'Lleva el cubo rosa al pedestal. Cámbialo de sitio o quítaselo de la mano.',
+  },
 };
 
 /** Lo más que se le puede pedir al que anda: metros por segundo y radianes por segundo. */

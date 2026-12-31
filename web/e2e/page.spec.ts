@@ -92,7 +92,7 @@ test('el teclado hace lo mismo que los botones', async ({ page }) => {
 test('cada robot se ve distinto y empieza de cero', async ({ page }) => {
   await freeze(page);
   const seen = [await picture(page)];
-  for (const name of ['Saltar', 'Señalar']) {
+  for (const name of ['Saltar', 'Señalar', 'Coger']) {
     await page.keyboard.press('.');
     await page.getByRole('radio', { name }).check();
     await expect.poll(() => clock(page)).toBe(0);
