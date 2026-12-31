@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f1f0ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Robots simulados en el navegador con un motor de física propio"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>marionette</title>
+  </head>
+  <body>
+    <canvas id="view" tabindex="0"></canvas>
+
+    <header>
+      <h1>marionette</h1>
+      <fieldset id="robots">
+        <legend class="unseen">Robot</legend>
+      </fieldset>
+    </header>
+
+    <p id="notice" role="alert" hidden></p>
+
+    <section id="controls" aria-label="Simulación" hidden>
+      <button
+        id="reset"
+        class="icon"
+        type="button"
+        aria-label="Empezar de nuevo"
+        title="Empezar de nuevo (R)"
+      ></button>
+      <button id="play" class="icon main" type="button"></button>
+      <button
+        id="step"
+        class="icon"
+        type="button"
+        aria-label="Avanzar 10 milésimas"
+        title="Avanzar 10 milésimas (.)"
+      ></button>
+      <output id="time" aria-label="Tiempo simulado"></output>
+      <button id="slow" class="switch" type="button" aria-pressed="false">Lento</button>
+      <button id="motors" class="switch" type="button" aria-pressed="true">Motores</button>
+    </section>
+
+    <noscript>El simulador necesita JavaScript.</noscript>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

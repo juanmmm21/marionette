@@ -1,0 +1,308 @@
+:root {
+  color-scheme: light dark;
+  --paper: #f1f0ea;
+  --raised: #fbfaf6;
+  --ink: #141414;
+  --quiet: #5f5e58;
+  --line: #dddcd4;
+  --hover: #e8e7df;
+  --lime: #c5f135;
+  --on-lime: #141414;
+  --shadow: 0 1px 2px rgb(20 20 20 / 6%), 0 10px 30px rgb(20 20 20 / 8%);
+  --gap: max(1rem, env(safe-area-inset-left));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121212;
+    --raised: #1d1d1d;
+    --ink: #f3f2ec;
+    --quiet: #a5a49d;
+    --line: #333331;
+    --hover: #2a2a29;
+    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 30px rgb(0 0 0 / 35%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    400 0.9375rem/1.4 'Open Runde',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--on-lime);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#view:active {
+  cursor: grabbing;
+}
+
+#view:focus-visible {
+  outline-offset: -4px;
+}
+
+header {
+  position: fixed;
+  inset: max(1rem, env(safe-area-inset-top)) var(--gap) auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  pointer-events: none;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+#robots,
+#controls {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+#robots {
+  margin: 0;
+  min-width: 0;
+}
+
+#robots label {
+  position: relative;
+  cursor: pointer;
+}
+
+#robots input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+#robots span,
+.switch {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 0.75rem;
+  color: var(--quiet);
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+#robots input:checked + span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#robots input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+#controls {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  gap: 0.125rem;
+  translate: -50% 0;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 0.75rem;
+  transition: background-color 140ms ease-out;
+}
+
+.icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.icon.main {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.icon.main svg {
+  fill: currentColor;
+}
+
+#time {
+  min-width: 4.75rem;
+  padding: 0 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.switch {
+  gap: 0.5rem;
+}
+
+.switch::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--quiet);
+  content: '';
+}
+
+.switch[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.switch[aria-pressed='true']::before {
+  background: var(--lime);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+@media (hover: hover) {
+  .icon:not(.main):hover,
+  .switch:hover,
+  #robots label:hover input:not(:checked) + span {
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+#notice {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(24rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--paper);
+  text-align: center;
+  translate: -50% -50%;
+}
+
+@media (max-width: 30rem) {
+  #robots {
+    width: 100%;
+  }
+
+  #robots label {
+    flex: 1;
+  }
+
+  #robots span {
+    justify-content: center;
+    padding: 0 0.25rem;
+  }
+
+  #controls {
+    width: calc(100% - 2 * var(--gap));
+    justify-content: space-between;
+  }
+
+  #time {
+    min-width: 0;
+    padding: 0;
+  }
+
+  .switch {
+    padding: 0 0.5rem;
+  }
+}
+
+/* En los más estrechos, los interruptores bajan a otra fila. */
+@media (max-width: 22rem) {
+  #controls {
+    flex-wrap: wrap;
+  }
+
+  #time {
+    flex: 1;
+    padding: 0 0.75rem;
+  }
+
+  .switch {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
