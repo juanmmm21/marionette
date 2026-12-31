@@ -3,7 +3,8 @@
 
 use mn_math::{RigidInertia, Rotation, SymMat3, Transform, UnitVec3, Vec3};
 use mn_model::{
-    Base, JointKind, JointLimits, JointSpec, LinkId, LinkSpec, Model, ModelError, ModelSpec,
+    Base, Collider, JointKind, JointLimits, JointSpec, LinkId, LinkSpec, Model, ModelError,
+    ModelSpec, Shape,
 };
 
 const FREE: JointLimits = JointLimits::UNLIMITED;
@@ -40,6 +41,7 @@ fn link(name: &str, inertia: RigidInertia) -> LinkSpec {
     LinkSpec {
         name: name.to_owned(),
         inertia,
+        colliders: Vec::new(),
     }
 }
 
@@ -234,6 +236,41 @@ fn a_loop_is_reported_on_a_link_that_is_part_of_it() {
             link: "wheel".to_owned()
         }
     );
+}
+
+#[test]
+fn shapes_must_be_possible() {
+    let good = Collider {
+        shape: Shape::Sphere { radius: 0.1 },
+        pose: Transform::IDENTITY,
+        friction: 0.0,
+    };
+    let nowhere = Transform::new(Rotation::IDENTITY, Vec3::X * f64::NAN);
+    let flat = Shape::Sphere { radius: 0.0 };
+    for bad in [
+        Collider {
+            shape: flat,
+            ..good
+        },
+        Collider {
+            pose: nowhere,
+            ..good
+        },
+        Collider {
+            friction: -0.1,
+            ..good
+        },
+        Collider {
+            friction: f64::INFINITY,
+            ..good
+        },
+    ] {
+        let error = rejected(|spec| spec.links[1].colliders = vec![good, bad]);
+        assert!(
+            matches!(error, ModelError::InvalidCollider { .. }),
+            "{error}"
+        );
+    }
 }
 
 #[test]

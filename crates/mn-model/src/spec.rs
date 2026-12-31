@@ -1,6 +1,6 @@
 use mn_math::{RigidInertia, Transform};
 
-use crate::JointKind;
+use crate::{Collider, JointKind};
 
 /// Descripción de un robot sin comprobar. Los eslabones y las articulaciones van en cualquier orden;
 /// la base es el único eslabón que no es hijo de nadie.
@@ -27,6 +27,8 @@ pub struct LinkSpec {
     /// En el marco del eslabón. [`RigidInertia::ZERO`] vale si algo con masa va fijo a él, o si no se
     /// mueve.
     pub inertia: RigidInertia,
+    /// Con lo que choca. Puede no tener nada.
+    pub colliders: Vec<Collider>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

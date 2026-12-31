@@ -65,6 +65,7 @@ fn robot(inertia: impl Strategy<Value = RigidInertia>) -> impl Strategy<Value = 
                 links.push(LinkSpec {
                     name: format!("link {index}"),
                     inertia,
+                    colliders: Vec::new(),
                 });
                 if index > 0 {
                     joints.push(JointSpec {

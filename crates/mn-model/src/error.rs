@@ -25,6 +25,10 @@ pub enum ModelError {
     NonFiniteBase,
     #[error("the origin of joint \"{joint}\" is not finite")]
     NonFiniteOrigin { joint: String },
+    #[error(
+        "a shape of link \"{link}\" needs a finite pose, positive sizes and a friction of zero or more"
+    )]
+    InvalidCollider { link: String },
     #[error("joint \"{joint}\" needs a lower limit below the upper one, got {lower} and {upper}")]
     InvalidLimits {
         joint: String,

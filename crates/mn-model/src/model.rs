@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mn_math::{RigidInertia, Rotation, Transform, Vec3};
 
-use crate::{Base, JointKind, JointSpec, ModelError, ModelSpec};
+use crate::{Base, Collider, JointKind, JointSpec, LinkSpec, ModelError, ModelSpec};
 
 /// Posición de un eslabón en [`Model::links`]. Tiene tipo propio para no confundirla con la de una
 /// articulación en el estado, que se salta las fijas.
@@ -22,6 +22,7 @@ impl LinkId {
 pub struct Link {
     pub name: String,
     pub inertia: RigidInertia,
+    pub colliders: Vec<Collider>,
     /// La articulación que lo une a su padre. Solo le falta a la base.
     pub joint: Option<Joint>,
 }
@@ -66,6 +67,7 @@ impl Model {
             return Err(ModelError::NonFiniteBase);
         }
         check_joints(&spec.joints)?;
+        check_colliders(&spec.links)?;
         let (links, coordinate_count) = sort_links(spec)?;
         check_inertias(spec.base, &links)?;
         Ok(Self {
@@ -90,6 +92,11 @@ impl Model {
     #[must_use]
     pub fn links(&self) -> &[Link] {
         &self.links
+    }
+
+    /// Los de todos los eslabones, en el orden de [`links`](Self::links).
+    pub fn link_ids(&self) -> impl Iterator<Item = LinkId> + use<> {
+        (0..self.links.len()).map(LinkId)
     }
 
     /// Cuántas articulaciones se mueven. No cuenta la base libre.
@@ -142,6 +149,20 @@ fn check_joints(joints: &[JointSpec]) -> Result<(), ModelError> {
     Ok(())
 }
 
+fn check_colliders(links: &[LinkSpec]) -> Result<(), ModelError> {
+    for link in links {
+        for collider in &link.colliders {
+            let grips = collider.friction.is_finite() && collider.friction >= 0.0;
+            if !collider.shape.is_valid() || !collider.pose.is_finite() || !grips {
+                return Err(ModelError::InvalidCollider {
+                    link: link.name.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Un eslabón de la descripción con las articulaciones que lo tocan.
 #[derive(Default, Clone)]
 struct Node<'a> {
@@ -179,6 +200,7 @@ fn sort_links(spec: &ModelSpec) -> Result<(Vec<Link>, usize), ModelError> {
         links.push(Link {
             name: spec.links[current].name.clone(),
             inertia: spec.links[current].inertia,
+            colliders: spec.links[current].colliders.clone(),
             joint,
         });
         // Al revés, para que salgan de la pila en el orden en que se escribieron.

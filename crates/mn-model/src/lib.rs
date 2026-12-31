@@ -16,5 +16,5 @@ mod spec;
 pub use error::ModelError;
 pub use joint::{JointKind, JointLimits};
 pub use model::{Joint, Link, LinkId, Model};
-pub use shape::{Plane, Shape};
+pub use shape::{Collider, Plane, Shape};
 pub use spec::{Base, JointSpec, LinkSpec, ModelSpec};

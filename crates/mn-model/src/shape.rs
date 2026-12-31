@@ -1,4 +1,4 @@
-use mn_math::{UnitVec3, Vec3};
+use mn_math::{Transform, UnitVec3, Vec3};
 
 /// Volumen con el que se choca, centrado en su marco. Medidas en metros.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,6 +34,16 @@ impl Shape {
             }
         }
     }
+}
+
+/// Una forma pegada a un eslabón.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Collider {
+    pub shape: Shape,
+    /// En el marco del eslabón.
+    pub pose: Transform,
+    /// Coeficiente de rozamiento.
+    pub friction: f64,
 }
 
 /// Todo lo que hay por debajo de una superficie plana.
