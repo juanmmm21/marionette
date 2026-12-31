@@ -31,3 +31,15 @@ file.
 - `Robot::set_inertia` changes a link without building the world again, with the same checks as when it was created.
 - The policy is examined with arms it has not seen, and also outside the range it was trained with, which is
   reported apart.
+
+## Results
+
+`trainings/reach.toml`, 6.5 million steps, three seeds. Each policy was examined with 500 arms it had not seen.
+
+| Seed | Usual variety | 1.5 times as varied | 1.9 times as varied |
+| --- | --- | --- | --- |
+| 0 | 494 | 492 | 484 |
+| 1 | 493 | 491 | 479 |
+| 2 | 483 | 483 | 472 |
+
+The hand-written controller of the tests solves about 85 in 100 arms of the usual variety.
