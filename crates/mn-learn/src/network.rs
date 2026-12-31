@@ -28,6 +28,8 @@ pub trait Real:
     fn tanh(self) -> Self;
     #[must_use]
     fn sqrt(self) -> Self;
+    #[must_use]
+    fn exp(self) -> Self;
     /// Redondea si hace falta.
     #[must_use]
     fn from_f64(value: f64) -> Self;
@@ -47,6 +49,10 @@ macro_rules! real {
 
             fn sqrt(self) -> Self {
                 self.sqrt()
+            }
+
+            fn exp(self) -> Self {
+                self.exp()
             }
 
             fn from_f64(value: f64) -> Self {

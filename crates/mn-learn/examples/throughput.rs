@@ -76,6 +76,10 @@ impl Environment for Flailing {
         self.motors.len()
     }
 
+    fn longest_episode(&self) -> u32 {
+        u32::MAX
+    }
+
     fn reset(&mut self, _: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.steps = 0;
         let robot = self.world.robot_mut(self.robot);

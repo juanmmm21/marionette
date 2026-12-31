@@ -99,6 +99,10 @@ impl Environment for Pendulum {
         1
     }
 
+    fn longest_episode(&self) -> u32 {
+        EPISODE
+    }
+
     fn reset(&mut self, random: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.steps = 0;
         let robot = self.world.robot_mut(self.robot);

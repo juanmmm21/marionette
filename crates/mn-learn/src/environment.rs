@@ -26,6 +26,9 @@ pub trait Environment: Send {
     /// Cuántos números decide la red. Van de −1 a 1; lo que se pase, se recorta.
     fn action_size(&self) -> usize;
 
+    /// Pasos de control que dura como mucho un episodio.
+    fn longest_episode(&self) -> u32;
+
     /// Empieza un episodio y escribe lo primero que se ve.
     ///
     /// # Errors

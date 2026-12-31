@@ -52,6 +52,8 @@ struct Slot<E> {
     reward: f32,
     end: Option<End>,
     finished: Option<Episode>,
+    /// Pasos que faltan para cortarla, si es que hay que hacerlo.
+    cut: Option<u32>,
 }
 
 const NEW: Episode = Episode {
@@ -92,6 +94,7 @@ impl<E: Environment> Fleet<E> {
                 reward: 0.0,
                 end: None,
                 finished: None,
+                cut: None,
             })
             .collect();
         let numbers = slots.len() * observation_size;
@@ -156,6 +159,17 @@ impl<E: Environment> Fleet<E> {
         self.slots.iter().map(|slot| &slot.environment)
     }
 
+    /// Corta a cada copia una vez, y a cada una en un momento, para que no vayan todas por el mismo punto del
+    /// episodio. Lo que se corta acaba como si se le hubiera terminado el tiempo, pero no cuenta como episodio.
+    pub fn stagger(&mut self) {
+        let copies = self.slots.len() as u64;
+        for (slot, turn) in self.slots.iter_mut().zip(1..) {
+            let longest = u64::from(slot.environment.longest_episode());
+            // Cabe: como mucho es lo que dura el episodio.
+            slot.cut = Some((longest * turn).div_ceil(copies) as u32);
+        }
+    }
+
     /// Avanza todas las copias un paso de control. Las que acaban, empiezan otro episodio.
     ///
     /// # Errors
@@ -198,8 +212,15 @@ impl<E: Environment> Slot<E> {
         self.finished = None;
         self.running.reward += f64::from(outcome.reward);
         self.running.steps += 1;
-        if outcome.end.is_some() {
-            self.finished = Some(std::mem::replace(&mut self.running, NEW));
+        self.cut = self.cut.map(|left| left.saturating_sub(1));
+        let cut = self.cut == Some(0);
+        if cut {
+            self.cut = None;
+        }
+        if outcome.end.is_some() || cut {
+            let episode = std::mem::replace(&mut self.running, NEW);
+            self.finished = outcome.end.map(|_| episode);
+            self.end = outcome.end.or(Some(End::TimeUp));
             last.copy_from_slice(sight);
             self.environment.reset(&mut self.random, sight)?;
         }

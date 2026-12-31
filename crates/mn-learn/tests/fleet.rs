@@ -80,6 +80,10 @@ impl Environment for Counter {
         self.sizes.1
     }
 
+    fn longest_episode(&self) -> u32 {
+        10
+    }
+
     fn reset(&mut self, _: &mut Random, observation: &mut [f32]) -> Result<(), WorldError> {
         self.now = 0;
         observation[0] = 0.0;
@@ -184,4 +188,32 @@ fn what_cannot_work_is_an_error() {
     fleet.step(&[0.0; 20]).unwrap();
     let error = fleet.step(&[0.0; 20]).unwrap_err();
     assert!(matches!(error, FleetError::Environment { index: 11, .. }));
+}
+
+#[test]
+fn staggered_copies_are_cut_once_and_each_at_its_time() {
+    // Episodios de diez pasos y cuatro copias: los cortes van en 3, 5, 8 y 10.
+    let copies = (0..4).map(|_| Counter::new(10, End::Failed)).collect();
+    let mut fleet = Fleet::new(copies, 0).unwrap();
+    fleet.stagger();
+    let mut ends = vec![Vec::new(); 4];
+    let mut whole = Vec::new();
+    for step in 1..=20 {
+        fleet.step(&[1.0; 4]).unwrap();
+        for (ends, (_, end)) in ends.iter_mut().zip(fleet.outcomes()) {
+            ends.extend(end.map(|end| (step, end)));
+        }
+        whole.extend(fleet.finished().map(|episode| (step, episode.steps)));
+        if step == 3 {
+            assert_eq!(fleet.finals()[0], 3.0);
+            assert_eq!(fleet.observations(), [0.0, 3.0, 3.0, 3.0]);
+        }
+    }
+    let (cut, failed) = (End::TimeUp, End::Failed);
+    assert_eq!(ends[0], [(3, cut), (13, failed)]);
+    assert_eq!(ends[1], [(5, cut), (15, failed)]);
+    assert_eq!(ends[2], [(8, cut), (18, failed)]);
+    // El corte de la última cae en un final de verdad, y manda el de verdad.
+    assert_eq!(ends[3], [(10, failed), (20, failed)]);
+    assert_eq!(whole, [(10, 10), (13, 10), (15, 10), (18, 10), (20, 10)]);
 }

@@ -2,14 +2,22 @@
 //! hace la red, en `f32` (ADR 0002 y 0015).
 
 mod adam;
+mod advantage;
 mod environment;
 mod fleet;
 mod network;
+mod normalizer;
+mod policy;
+mod ppo;
 mod random;
 pub mod tasks;
 
 pub use adam::{Adam, clip_norm};
+pub use advantage::{Advantages, Moment};
 pub use environment::{End, Environment, Outcome};
 pub use fleet::{Episode, Fleet, FleetError};
 pub use network::{Network, NetworkError, Real, Tape};
+pub use normalizer::Normalizer;
+pub use policy::{Policy, Sample, Trial, evaluate};
+pub use ppo::{Config, Report, TrainError, Trainer};
 pub use random::Random;
