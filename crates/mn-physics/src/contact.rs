@@ -21,6 +21,8 @@ pub(crate) struct ContactRows {
     free: [f64; 3],
     /// Lo que le suma a la velocidad normal un impulso de uno.
     normal_response: f64,
+    /// Lo que le suman a la velocidad normal los de deslizar.
+    crossed_response: [f64; 2],
     /// Lo más que le suma a la de deslizar, en la dirección en que más cede.
     sliding_response: f64,
     impulse: [f64; 3],
@@ -58,6 +60,7 @@ impl ContactRows {
             effects: std::array::from_fn(|_| std::array::from_fn(|_| Vec::with_capacity(size))),
             free: [0.0; 3],
             normal_response: 0.0,
+            crossed_response: [0.0; 2],
             sliding_response: 0.0,
             impulse: [0.0; 3],
             shift: 0.0,
@@ -126,6 +129,7 @@ impl ContactRows {
         }
 
         self.normal_response = gram[0][0];
+        self.crossed_response = [gram[0][1], gram[0][2]];
         // El mayor valor propio de la parte de deslizar.
         let (a, b, c) = (gram[1][1], gram[2][2], gram[1][2]);
         self.sliding_response = 0.5 * (a + b) + (0.5 * (a - b)).hypot(c);
@@ -178,7 +182,7 @@ impl ContactRows {
         let before = self.impulse;
         // Si ya se han metido uno en otro, aquí solo se les impide seguir.
         let missing = self.slowest.min(0.0) - self.velocity(0, robots, pushed);
-        let normal = (before[0] + missing / self.normal_response).max(0.0);
+        let normal = (before[0] + missing / self.response_when_dragged()).max(0.0);
         self.push([normal, before[1], before[2]], robots);
 
         let mut wanted = [0.0; 2];
@@ -192,6 +196,21 @@ impl ContactRows {
         self.push(after, robots);
         let sliding = (after[1] - before[1]).hypot(after[2] - before[2]) * self.sliding_response;
         ((normal - before[0]).abs() * self.normal_response).max(sliding)
+    }
+
+    /// Lo que le suma a la velocidad normal un impulso de uno si el de deslizar crece con él, como hace
+    /// mientras resbala.
+    ///
+    /// Si el rozamiento también separa, corregir la normal sin contar con él se pasa, y a la vuelta siguiente se
+    /// pasa hacia el otro lado: a partir de cierto rozamiento no acaba nunca. Si en cambio junta, la corrección
+    /// se queda corta y llega sola: no se alarga, que podría pasarse.
+    fn response_when_dragged(&self) -> f64 {
+        let [normal, first, second] = self.impulse;
+        if normal <= 0.0 {
+            return self.normal_response;
+        }
+        let [a, b] = self.crossed_response;
+        self.normal_response + ((a * first + b * second) / normal).max(0.0)
     }
 
     /// Como [`sweep`](Self::sweep), para que las posiciones acaben sin meterse una en otra.

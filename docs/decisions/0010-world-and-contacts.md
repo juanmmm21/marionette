@@ -27,6 +27,9 @@ velocity impulses with Coulomb friction solved by projected Gauss-Seidel.
    impulses of the previous step. A contact
    recognises its previous self by being the nearest one of the same pair. A wrong match costs sweeps, not
    correctness.
+   *Added later:* while a contact slides, its friction grows with the normal impulse and may push the two sides
+   apart too. The normal impulse is corrected counting that drag. Without it, with enough friction the two
+   corrections undo each other and never settle. The solution is the same, and now it is reached (ADR 0020).
 7. **Links joined by a joint do not collide with each other**, nor do fixed things among themselves.
 8. **What is searched grows with speed**: shapes closer than a small margin plus what they can approach in
    the step.
