@@ -1,60 +1,16 @@
 //! Robots cuya aceleración se sabe escribir a mano, y lo que se rechaza.
 #![allow(clippy::unwrap_used)]
 
-use mn_math::{ForceVec, MotionVec, RigidInertia, Rotation, SymMat3, Transform, UnitVec3, Vec3};
+mod common;
+
+use common::{BOLTED, HINGE, SLIDER, body, chain};
+use mn_math::{ForceVec, MotionVec, RigidInertia, SymMat3, Transform, UnitVec3, Vec3};
 use mn_model::{Base, JointKind, JointLimits, JointSpec, LinkSpec, Model, ModelSpec};
 use mn_physics::{Acceleration, Dynamics, DynamicsError, Efforts, Loads, MassMatrix, State};
 
 const GRAVITY: Vec3 = Vec3::new(0.0, 0.0, -9.81);
 /// Unas decenas de operaciones con números de hasta unas decenas.
 const TOLERANCE: f64 = 1e-13;
-
-const HINGE: JointKind = JointKind::Revolute {
-    axis: UnitVec3::Y,
-    limits: JointLimits::UNLIMITED,
-};
-const SLIDER: JointKind = JointKind::Prismatic {
-    axis: UnitVec3::Z,
-    limits: JointLimits::UNLIMITED,
-};
-
-fn body(mass: f64, center: Vec3, moment: f64) -> RigidInertia {
-    RigidInertia::new(mass, center, SymMat3::diagonal(moment, moment, moment)).unwrap()
-}
-
-/// Eslabones en fila, cada uno a `offset` del anterior. La base se llama `base`.
-fn chain(
-    base: Base,
-    base_inertia: RigidInertia,
-    links: &[(&str, JointKind, Vec3, RigidInertia)],
-) -> Model {
-    let mut spec = ModelSpec {
-        name: "chain".to_owned(),
-        base,
-        links: vec![LinkSpec {
-            name: "base".to_owned(),
-            inertia: base_inertia,
-        }],
-        joints: Vec::new(),
-    };
-    for &(name, kind, offset, inertia) in links {
-        let parent = spec.links.last().unwrap().name.clone();
-        spec.joints.push(JointSpec {
-            name: format!("{name} joint"),
-            parent,
-            child: name.to_owned(),
-            origin: Transform::new(Rotation::IDENTITY, offset),
-            kind,
-        });
-        spec.links.push(LinkSpec {
-            name: name.to_owned(),
-            inertia,
-        });
-    }
-    Model::new(&spec).unwrap()
-}
-
-const BOLTED: Base = Base::Fixed(Transform::IDENTITY);
 
 fn pendulum() -> Model {
     let bob = body(2.0, Vec3::Z * -0.5, 0.1);

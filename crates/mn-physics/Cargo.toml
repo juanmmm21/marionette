@@ -14,6 +14,7 @@ mn-model.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+dhat.workspace = true
 proptest.workspace = true
 
 [lints]

@@ -230,6 +230,31 @@ proptest! {
         prop_assert!((energy - expected).abs() <= DIFFERENCE_ERROR * (1.0 + expected));
     }
 
+    /// Lo mismo que sumar las masas una a una.
+    #[test]
+    fn energy_and_momentum_are_those_of_the_points(scene in scene(5)) {
+        let mut dynamics = Dynamics::new(scene.model.clone());
+        let gravity = scene.loads.gravity;
+        let energy = dynamics.energy(&scene.state, gravity).unwrap();
+        let momentum = dynamics.momentum(&scene.state).unwrap();
+
+        let velocities = first_derivative(|t| world_points(&scene, &state_after(&scene, t)));
+        let (mut kinetic, mut potential, mut expected) = (0.0, 0.0, ForceVec::ZERO);
+        for ((mass, at), velocity) in world_points(&scene, &scene.state).iter().zip(&velocities) {
+            kinetic += 0.5 * mass * velocity.norm_squared();
+            potential -= mass * gravity.dot(*at);
+            expected += ForceVec::at_point(*velocity * *mass, *at);
+        }
+        let tolerance = DIFFERENCE_ERROR * (1.0 + kinetic);
+        prop_assert!((energy.kinetic - kinetic).abs() <= tolerance);
+        // Aquí no hay derivadas: solo redondeo, con masas y alturas de unas decenas.
+        prop_assert!((energy.potential - potential).abs() <= 1e-10);
+        let error = momentum - expected;
+        // El momento crece además con la distancia al origen, de unos metros.
+        prop_assert!(error.linear.norm() <= tolerance);
+        prop_assert!(error.angular.norm() <= 10.0 * tolerance);
+    }
+
     /// Principio de d'Alembert: el esfuerzo de una coordenada es el trabajo que hacen, al moverla sola,
     /// `m (ẍ − g)` de cada masa menos las fuerzas de fuera.
     #[test]

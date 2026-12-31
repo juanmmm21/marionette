@@ -1,10 +1,60 @@
-//! Robots al azar hechos de masas puntuales, para poder calcular su física sin tensores de inercia.
+//! Robots para las pruebas: cadenas hechas a mano y árboles al azar. Los del azar son de masas puntuales,
+//! para poder calcular su física sin tensores de inercia.
 #![allow(dead_code, clippy::unwrap_used)]
 
-use mn_math::{ForceVec, MotionVec, RigidInertia, SymMat3, Transform, UnitQuat, UnitVec3, Vec3};
+use mn_math::{
+    ForceVec, MotionVec, RigidInertia, Rotation, SymMat3, Transform, UnitQuat, UnitVec3, Vec3,
+};
 use mn_model::{Base, JointKind, JointLimits, JointSpec, LinkSpec, Model, ModelSpec};
 use mn_physics::{Acceleration, FloatingBase, Loads, State};
 use proptest::prelude::*;
+
+pub const HINGE: JointKind = JointKind::Revolute {
+    axis: UnitVec3::Y,
+    limits: JointLimits::UNLIMITED,
+};
+pub const SLIDER: JointKind = JointKind::Prismatic {
+    axis: UnitVec3::Z,
+    limits: JointLimits::UNLIMITED,
+};
+
+pub fn body(mass: f64, center: Vec3, moment: f64) -> RigidInertia {
+    RigidInertia::new(mass, center, SymMat3::diagonal(moment, moment, moment)).unwrap()
+}
+
+/// Eslabones en fila, cada uno a `offset` del anterior. La base se llama `base`.
+pub fn chain(
+    base: Base,
+    base_inertia: RigidInertia,
+    links: &[(&str, JointKind, Vec3, RigidInertia)],
+) -> Model {
+    let mut spec = ModelSpec {
+        name: "chain".to_owned(),
+        base,
+        links: vec![LinkSpec {
+            name: "base".to_owned(),
+            inertia: base_inertia,
+        }],
+        joints: Vec::new(),
+    };
+    for &(name, kind, offset, inertia) in links {
+        let parent = spec.links.last().unwrap().name.clone();
+        spec.joints.push(JointSpec {
+            name: format!("{name} joint"),
+            parent,
+            child: name.to_owned(),
+            origin: Transform::new(Rotation::IDENTITY, offset),
+            kind,
+        });
+        spec.links.push(LinkSpec {
+            name: name.to_owned(),
+            inertia,
+        });
+    }
+    Model::new(&spec).unwrap()
+}
+
+pub const BOLTED: Base = Base::Fixed(Transform::IDENTITY);
 
 pub fn vec3(limit: f64) -> impl Strategy<Value = Vec3> {
     let range = -limit..limit;
