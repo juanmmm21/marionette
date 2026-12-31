@@ -95,6 +95,10 @@ impl Solo {
         self.world.robot_mut(self.id).state_mut()
     }
 
+    pub fn joint(&self, link: LinkId) -> Option<JointPhysics> {
+        self.world.robot(self.id).joint(link)
+    }
+
     pub fn set_joint(&mut self, link: LinkId, physics: JointPhysics) -> Result<(), WorldError> {
         self.world.robot_mut(self.id).set_joint(link, physics)
     }

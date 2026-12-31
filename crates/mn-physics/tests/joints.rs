@@ -505,6 +505,8 @@ fn only_a_motor_takes_orders() {
         ..JointPhysics::default()
     };
     simulation.set_joint(joint, physics).unwrap();
+    assert_eq!(simulation.joint(joint), Some(physics));
+    assert_eq!(simulation.joint(base), None);
     for bad in [Command::Effort(f64::NAN), Command::Position(f64::INFINITY)] {
         let error = simulation.command(joint, bad).unwrap_err();
         assert_eq!(
