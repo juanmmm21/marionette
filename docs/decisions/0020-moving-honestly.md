@@ -26,9 +26,12 @@ The usual answer is to watch videos and notice. That does not scale and is not a
    within 20 % of what it was told.
 5. The auditor is off while training: it costs time, and a robot that cheats would be found in the exam.
 
-6. **Robots get up to 1000 sweeps of the solver**, not 100. The auditor found it: in the hardest impacts 100 were not
-   enough, and once in 100 episodes a motor gave 0.7 N m more than it could. With 1000 the worst is 0.002 N m, and
-   since only those few steps use them, everything takes 2 % longer.
+## What it found
+
+The first trained hoppers went up to 3.9 N m over what their motors could give. The solver was not converging in some
+hard landings: a foot that slides is also lifted or pressed by its friction, and correcting the normal impulse without
+counting that overshoots, back and forth, for ever. The fix is in ADR 0010, and a sliding rod is enough to reproduce it.
+More sweeps had hidden most of it, which is why the auditor stays. With the fix, the worst is about 0.01 N m.
 
 ## Consequences
 
