@@ -8,6 +8,9 @@ const SIZES = [
   { width: 740, height: 360 },
 ];
 
+// Dibuja la CPU: con menos píxeles se prueba lo mismo.
+test.use({ viewport: { width: 960, height: 600 } });
+
 async function open(page: Page): Promise<void> {
   await page.goto('./');
   await expect(page.getByRole('region', { name: 'Simulación' })).toBeVisible();
@@ -100,26 +103,27 @@ test('cada robot se ve distinto y empieza de cero', async ({ page }) => {
 });
 
 test('arrastrar el robot lo mueve, y arrastrar el fondo gira la vista', async ({ page }) => {
-  await open(page);
+  await freeze(page);
   const view = page.locator('#view');
   await expect(page.getByText('Arrastra el robot')).toBeVisible();
   const { x, y } = await middle(page);
+  const before = await picture(page);
   await page.mouse.down();
   await expect(view).toHaveAttribute('data-hand', 'closed');
-  await page.mouse.move(x + 40, y - 150, { steps: 5 });
-  await page.waitForTimeout(500);
+  await page.mouse.move(x + 40, y - 150, { steps: 3 });
+  for (let i = 0; i < 10; i++) await page.keyboard.press('.');
   await page.mouse.up();
   await expect(view).toHaveAttribute('data-hand', '');
   await expect(page.getByText('Arrastra el robot')).toBeHidden();
+  const lifted = await picture(page);
+  expect(before.equals(lifted)).toBe(false);
 
-  await page.getByRole('button', { name: 'Pausar' }).click();
   await page.mouse.move(60, 400);
   await page.mouse.down();
   await expect(view).not.toHaveAttribute('data-hand', 'closed');
-  const before = await picture(page);
-  await page.mouse.move(200, 420, { steps: 5 });
+  await page.mouse.move(200, 420, { steps: 3 });
   await page.mouse.up();
-  expect(before.equals(await picture(page))).toBe(false);
+  expect(lifted.equals(await picture(page))).toBe(false);
 });
 
 test('los ajustes cambian la simulación y se cierran con Escape', async ({ page }) => {
