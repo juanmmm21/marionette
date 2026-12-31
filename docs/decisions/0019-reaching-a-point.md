@@ -38,8 +38,8 @@ file.
 
 | Seed | Usual variety | 1.5 times as varied | 1.9 times as varied |
 | --- | --- | --- | --- |
-| 0 | 494 | 492 | 484 |
-| 1 | 493 | 491 | 479 |
-| 2 | 483 | 483 | 472 |
+| 0 | 488 | 487 | 478 |
+| 1 | 485 | 484 | 475 |
+| 2 | 487 | 485 | 475 |
 
 The hand-written controller of the tests solves about 85 in 100 arms of the usual variety.

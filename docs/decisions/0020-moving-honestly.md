@@ -37,3 +37,17 @@ More sweeps had hidden most of it, which is why the auditor stays. With the fix,
 
 - Every walking robot is examined with the same auditor, and its numbers are published next to the result.
 - Limits for the auditor are checked in tests with a robot that moves a lot, and with one that is made to cheat.
+
+## Results
+
+`trainings/hop.toml`, 13 million steps, three seeds. Each policy was examined with 500 hoppers it had not seen.
+
+| Seed | Usual variety | 1.5 times as varied | 1.9 times as varied |
+| --- | --- | --- | --- |
+| 0 | 499 | 489 | 459 |
+| 1 | 499 | 491 | 471 |
+| 2 | 500 | 490 | 467 |
+
+In the exams with the usual variety, motors did about 100 J of work per episode. At most 0.004 J appeared from
+nowhere, no shape went into another by a hundredth of a millimetre, and no motor went over its limit by 0.01 N m. The
+foot is off the ground half of the time.
