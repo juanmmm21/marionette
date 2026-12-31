@@ -170,7 +170,8 @@ mod tests {
 
     #[test]
     fn what_is_packed_comes_out_the_same() {
-        let levels = [level(3), level(99)];
+        // Aprobarlos todos también se puede.
+        let levels = [level(3), level(100)];
         assert_eq!(unpack(&pack(&levels)).unwrap(), levels);
         assert_eq!(unpack(&pack(&[])).unwrap(), []);
     }

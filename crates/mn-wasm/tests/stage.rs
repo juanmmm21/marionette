@@ -208,6 +208,24 @@ fn nobody_walks_by_chance_and_who_falls_starts_again() {
 }
 
 #[test]
+fn nobody_is_lifted_while_held_or_without_power() {
+    let low = |stage: &Stage| trunk(stage).z < 0.15;
+    let mut stage = still("hop");
+    let body = trunk(&stage);
+    assert!(stage.grab(0, body).unwrap());
+    stage.drag(Vec3::new(body.x + 0.3, body.y, 0.05)).unwrap();
+    stage.step(4 * SECOND).unwrap();
+    assert!(low(&stage), "{:?}", trunk(&stage));
+    stage.release().unwrap();
+    stage.step(2 * SECOND).unwrap();
+    assert!(!low(&stage));
+
+    stage.set_powered(false).unwrap();
+    stage.step(4 * SECOND).unwrap();
+    assert!(low(&stage), "{:?}", trunk(&stage));
+}
+
+#[test]
 fn what_was_learned_shows() {
     let mut stage = skilled("hop");
     for (asked, order) in [(0.5, 0.5), (0.9, 0.9), (1.0, 5.0)] {
@@ -276,6 +294,7 @@ fn the_arm_follows_the_ball() {
     assert!((find(&stage, 4.0).1 - place).norm() < 1e-6);
     assert!((miss(&stage) - near).abs() < 0.01, "{}", miss(&stage));
 
+    assert!(!stage.grab(ball, Vec3::X * f64::NAN).unwrap());
     // Ni bajo la mesa ni donde no llega.
     assert!(stage.grab(ball, place).unwrap());
     stage.drag(Vec3::new(3.0, 0.0, -1.0)).unwrap();
