@@ -10,6 +10,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   Float32BufferAttribute,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -102,7 +103,7 @@ export class RobotView {
     this.controls.maxDistance = 6;
     // Justo por encima del suelo: por debajo no hay nada que ver.
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
-    this.controls.listenToKeyEvents(canvas);
+    canvas.addEventListener('keydown', (event) => this.steer(event));
     this.controls.addEventListener('change', () => this.invalidate());
 
     this.sun.castShadow = true;
@@ -200,6 +201,43 @@ export class RobotView {
     if (!this.stale) return;
     this.stale = false;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Gira y acerca la vista con el teclado, dentro de lo que deja el ratón. */
+  private steer(event: KeyboardEvent): void {
+    const turn = 0.12;
+    const zoom = 1.12;
+    const moves: Record<string, [around: number, down: number, distance: number]> = {
+      ArrowLeft: [-turn, 0, 1],
+      ArrowRight: [turn, 0, 1],
+      ArrowUp: [0, -turn, 1],
+      ArrowDown: [0, turn, 1],
+      '+': [0, 0, 1 / zoom],
+      '-': [0, 0, zoom],
+    };
+    const move = moves[event.key];
+    if (!move || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    const [around, down, distance] = move;
+    const { target, minDistance, maxDistance, maxPolarAngle } = this.controls;
+    const offset = this.camera.position.clone().sub(target);
+    const length = MathUtils.clamp(offset.length() * distance, minDistance, maxDistance);
+    // Justo encima del robot no se sabría hacia dónde queda arriba.
+    const polar = MathUtils.clamp(
+      Math.acos(offset.z / offset.length()) + down,
+      0.05,
+      maxPolarAngle,
+    );
+    const azimuth = Math.atan2(offset.y, offset.x) + around;
+    this.camera.position
+      .set(
+        Math.sin(polar) * Math.cos(azimuth),
+        Math.sin(polar) * Math.sin(azimuth),
+        Math.cos(polar),
+      )
+      .multiplyScalar(length)
+      .add(target);
+    this.invalidate();
   }
 
   private follow(elapsed: number): void {

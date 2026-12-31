@@ -136,7 +136,7 @@ function start(view: RobotView, hands: Hands): void {
     notice.hidden = true;
     view.show(simulation.shapes(), simulation.poses());
     showRobot();
-    canvas.ariaLabel = `${TITLES[name] ?? name} en 3D. Arrastra para girar la vista.`;
+    canvas.ariaLabel = `${TITLES[name] ?? name} en 3D. Arrastra o usa las flechas para girar la vista.`;
   };
   const nudge = (): void => {
     run(false);
@@ -278,7 +278,11 @@ async function main(): Promise<void> {
     return;
   }
   try {
-    await load();
+    // Con la letra ya puesta, los botones no se mueven bajo el dedo. Si no llega, se sigue con la del sistema.
+    const letters = ['400', '600'].map((weight) =>
+      document.fonts.load(`${weight} 1rem 'Open Runde'`),
+    );
+    await Promise.all([load(), Promise.allSettled(letters)]);
   } catch (error) {
     complain('No se ha podido cargar el simulador. Recarga la página.', error);
     return;

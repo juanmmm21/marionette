@@ -103,6 +103,8 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
+  /* El lienzo viene después en la página y lo taparía. */
+  z-index: 1;
   pointer-events: none;
 }
 

@@ -10,15 +10,15 @@ describe('gravedad', () => {
   });
 
   it('dice dónde se está', () => {
-    expect(describeGravity(1.62)).toBe('1,62 · Luna');
+    expect(describeGravity(1.62)).toBe('Luna 1,62');
     expect(describeGravity(6)).toBe('6,00');
   });
 });
 
 describe('suelo', () => {
   it('tiene un nombre para cada rozamiento', () => {
-    expect(describeFloor(0)).toBe('0,00 · hielo');
-    expect(describeFloor(0.8)).toBe('0,80 · parqué');
-    expect(describeFloor(1.5)).toBe('1,50 · goma');
+    expect(describeFloor(0)).toBe('Hielo 0,00');
+    expect(describeFloor(0.8)).toBe('Parqué 0,80');
+    expect(describeFloor(1.5)).toBe('Goma 1,50');
   });
 });

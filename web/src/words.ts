@@ -1,6 +1,6 @@
 /** Sitios con una gravedad conocida, en metros por segundo al cuadrado. */
 const PLACES = [
-  { name: 'sin gravedad', gravity: 0 },
+  { name: 'Ninguna', gravity: 0 },
   { name: 'Luna', gravity: 1.62 },
   { name: 'Marte', gravity: 3.71 },
   { name: 'Tierra', gravity: 9.81 },
@@ -11,10 +11,10 @@ const PLACES = [
 const PULL = 0.4;
 
 const FLOORS = [
-  { name: 'hielo', upTo: 0.1 },
-  { name: 'mojado', upTo: 0.45 },
-  { name: 'parqué', upTo: 1 },
-  { name: 'goma', upTo: Infinity },
+  { name: 'Hielo', upTo: 0.1 },
+  { name: 'Mojado', upTo: 0.45 },
+  { name: 'Parqué', upTo: 1 },
+  { name: 'Goma', upTo: Infinity },
 ] as const;
 
 const twoPlaces = new Intl.NumberFormat('es', {
@@ -35,10 +35,10 @@ export function snapGravity(gravity: number): number {
 
 export function describeGravity(gravity: number): string {
   const place = PLACES.find((each) => Math.abs(each.gravity - gravity) < 0.005);
-  return place ? `${number(gravity)} · ${place.name}` : number(gravity);
+  return place ? `${place.name} ${number(gravity)}` : number(gravity);
 }
 
 export function describeFloor(friction: number): string {
   const floor = FLOORS.find((each) => friction <= each.upTo);
-  return `${number(friction)} · ${floor?.name ?? ''}`;
+  return `${floor?.name ?? ''} ${number(friction)}`;
 }

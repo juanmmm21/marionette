@@ -14,8 +14,6 @@
     <title>marionette</title>
   </head>
   <body>
-    <canvas id="view" tabindex="0"></canvas>
-
     <header>
       <h1>marionette</h1>
       <fieldset id="robots">
@@ -23,55 +21,66 @@
       </fieldset>
     </header>
 
-    <p id="hint" hidden>Arrastra el robot para tirar de él. Con un toque, lo empujas.</p>
-    <p id="notice" role="alert" hidden></p>
+    <main>
+      <canvas id="view" tabindex="0" role="img" aria-label="Simulador de robots en 3D"></canvas>
 
-    <section id="controls" aria-label="Simulación" hidden>
-      <button
-        id="reset"
-        class="icon"
-        type="button"
-        aria-label="Empezar de nuevo"
-        title="Empezar de nuevo (R)"
-      ></button>
-      <button id="play" class="icon main" type="button"></button>
-      <button
-        id="step"
-        class="icon"
-        type="button"
-        aria-label="Avanzar 10 milésimas"
-        title="Avanzar 10 milésimas (.)"
-      ></button>
-      <output id="time" aria-label="Tiempo simulado"></output>
-      <button id="motors" class="switch" type="button" aria-pressed="true">Motores</button>
-      <button
-        id="more"
-        class="icon"
-        type="button"
-        aria-label="Ajustes"
-        title="Ajustes"
-        aria-expanded="false"
-        aria-controls="panel"
-      ></button>
-    </section>
+      <p id="hint" hidden>Arrastra el robot para tirar de él. Con un toque, lo empujas.</p>
+      <p id="notice" role="alert" hidden></p>
 
-    <section id="panel" aria-label="Ajustes" hidden>
-      <label class="dial">
-        <span>Gravedad</span>
-        <output id="gravity-value"></output>
-        <input id="gravity" type="range" min="0" max="25" step="any" />
-      </label>
-      <label class="dial">
-        <span>Suelo</span>
-        <output id="friction-value"></output>
-        <input id="friction" type="range" min="0" max="1.5" step="any" />
-      </label>
-      <div class="row">
-        <button id="forces" class="switch" type="button" aria-pressed="false">Ver fuerzas</button>
-        <button id="slow" class="switch" type="button" aria-pressed="false">Cámara lenta</button>
-      </div>
-      <button id="shove" class="wide" type="button">Dar un empujón</button>
-    </section>
+      <section id="controls" aria-label="Simulación" hidden>
+        <button
+          id="reset"
+          class="icon"
+          type="button"
+          aria-label="Empezar de nuevo"
+          title="Empezar de nuevo (R)"
+        ></button>
+        <button id="play" class="icon main" type="button"></button>
+        <button
+          id="step"
+          class="icon"
+          type="button"
+          aria-label="Avanzar 10 milésimas"
+          title="Avanzar 10 milésimas (.)"
+        ></button>
+        <output id="time" aria-live="off" aria-label="Tiempo simulado"></output>
+        <button id="motors" class="switch" type="button" aria-pressed="true">Motores</button>
+        <button
+          id="more"
+          class="icon"
+          type="button"
+          aria-label="Ajustes"
+          title="Ajustes"
+          aria-expanded="false"
+          aria-controls="panel"
+        ></button>
+      </section>
+
+      <section id="panel" aria-label="Ajustes" hidden>
+        <label class="dial">
+          <span>Gravedad</span>
+          <output id="gravity-value" aria-live="off"></output>
+          <input id="gravity" aria-label="Gravedad" type="range" min="0" max="25" step="any" />
+        </label>
+        <label class="dial">
+          <span>Suelo</span>
+          <output id="friction-value" aria-live="off"></output>
+          <input
+            id="friction"
+            aria-label="Rozamiento del suelo"
+            type="range"
+            min="0"
+            max="1.5"
+            step="any"
+          />
+        </label>
+        <div class="row">
+          <button id="forces" class="switch" type="button" aria-pressed="false">Ver fuerzas</button>
+          <button id="slow" class="switch" type="button" aria-pressed="false">Cámara lenta</button>
+        </div>
+        <button id="shove" class="wide" type="button">Dar un empujón</button>
+      </section>
+    </main>
 
     <noscript>El simulador necesita JavaScript.</noscript>
     <script type="module" src="./src/main.ts"></script>
