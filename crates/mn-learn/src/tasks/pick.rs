@@ -419,3 +419,113 @@ impl Exhibit for Pick {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn task(variety: Variety, start: Start) -> (Pick, Random, Vec<f32>) {
+        let task = Pick::new(variety, start).unwrap();
+        let sight = vec![0.0; task.observation_size()];
+        (task, Random::new(8, 0), sight)
+    }
+
+    /// Un paso con la mano parada y el cubo entre los dedos, a un milímetro de cada uno, yendo hacia el primero a
+    /// `speed` metros por segundo.
+    fn between_the_fingers(speed: f64) -> Scene {
+        let (mut task, mut random, mut sight) = task(Variety::NONE, Start::Beginning);
+        task.reset(&mut random, &mut sight).unwrap();
+        let joints = Pick::from_above(Vec3::new(0.2, 0.0, 0.15)).unwrap();
+        task.pose(joints, HALF + 0.001);
+        let across = task.robot().link_pose(task.palm).rotation * Vec3::Y;
+        task.put_cube(task.tool(), across.y.atan2(across.x));
+        let cube = task.actor.world.robot_mut(task.cube).state_mut();
+        cube.base.as_mut().unwrap().velocity.linear = Vec3::X * speed;
+        task.actor.advance(1).unwrap();
+        task.scene()
+    }
+
+    #[test]
+    fn a_grip_takes_both_fingers() {
+        // Tan cerca, el motor de física ya empareja el cubo con los dos, pero no se tocan.
+        let still = between_the_fingers(0.0);
+        assert!(!still.touched && !still.gripped);
+        for speed in [1.0, -1.0] {
+            let hit = between_the_fingers(speed);
+            assert!(hit.touched && !hit.gripped, "{speed}");
+        }
+    }
+
+    #[test]
+    fn cubes_weigh_more_or_less() {
+        for (variety, spread) in [
+            (Variety::NONE, 0.0),
+            (Variety::USUAL, 0.05),
+            (Variety::USUAL.times(1.5).unwrap(), 0.075),
+        ] {
+            let (mut task, mut random, mut sight) = task(variety, Start::Beginning);
+            let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+            for _ in 0..500 {
+                task.reset(&mut random, &mut sight).unwrap();
+                let mass = task.actor.world.robot(task.cube).model().links()[0]
+                    .inertia
+                    .mass();
+                (least, most) = (least.min(mass), most.max(mass));
+            }
+            let near = 0.05 * spread + 1e-12;
+            assert!(least >= 0.1 - spread - 1e-12 && least <= 0.1 - spread + near);
+            assert!(most <= 0.1 + spread + 1e-12 && most >= 0.1 + spread - near);
+        }
+    }
+
+    #[test]
+    fn lessons_start_half_way_in_many_places() {
+        /// Lo menor y lo mayor que se ha visto, y lo que se esperaba.
+        struct Range(f64, f64, [f64; 2]);
+        let mut ranges = [
+            ("above the cube", [0.012, 0.06]),
+            ("turned from the hand", [-0.2, 0.2]),
+            ("carried over the table", [0.02, 0.17]),
+            ("carried, aside in x", [-0.04, 0.04]),
+            ("carried, aside in y", [-0.02, 0.04]),
+            ("carried over the pedestal", [0.005, 0.08]),
+        ]
+        .map(|(name, limits)| (name, Range(f64::INFINITY, f64::NEG_INFINITY, limits)));
+        let (mut task, mut random, mut sight) = task(Variety::USUAL, Start::Anywhere);
+        for _ in 0..4000 {
+            task.reset(&mut random, &mut sight).unwrap();
+            let (cube, tool) = (task.cube(), task.tool());
+            let apart = tool - cube.position;
+            if apart.x.hypot(apart.y) > 1e-9 {
+                // La mano, en otra parte.
+                continue;
+            }
+            let edge = cube.orientation.to_rotation() * Vec3::X;
+            let hand = task.robot().state().positions[0];
+            let turned = edge.y.atan2(edge.x) - hand;
+            let opening = task.robot().state().positions[JOINTS];
+            let from_goal = cube.position - Pick::goal();
+            let values = if opening == OPEN {
+                vec![(0, apart.z), (1, turned)]
+            } else {
+                assert!((apart.z - 0.012).abs() < 1e-9 && turned.abs() < 1e-9);
+                // El cubo de la mesa nunca empieza tan cerca del pedestal.
+                if from_goal.x.hypot(from_goal.y) < 0.06 {
+                    vec![(3, from_goal.x), (4, from_goal.y), (5, from_goal.z)]
+                } else {
+                    vec![(2, cube.position.z)]
+                }
+            };
+            for (which, value) in values {
+                let range = &mut ranges[which].1;
+                (range.0, range.1) = (range.0.min(value), range.1.max(value));
+            }
+        }
+        for (name, Range(least, most, [low, high])) in ranges {
+            let near = 0.03 * (high - low);
+            assert!((low - 1e-9..low + near).contains(&least), "{name}: {least}");
+            assert!((high - near..high + 1e-9).contains(&most), "{name}: {most}");
+        }
+    }
+}

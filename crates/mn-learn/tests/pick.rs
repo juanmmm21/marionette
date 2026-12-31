@@ -60,6 +60,7 @@ fn the_steps_of_the_manual_work() {
         paid += total;
         worst = worst.worst(task.audit().unwrap());
     }
+    assert!(worst.work > 1.0);
     println!("solved {solved} paid {} {worst:?}", paid / 30.0);
     for _ in 0..10 {
         // Lo mismo sin cerrar la mano: el cubo se queda en la mesa.
@@ -170,7 +171,19 @@ fn it_sees_the_cube_from_the_hand() {
                 f64::from(sight[35]),
             );
             assert!((speed - seen).norm() < 0.6, "{speed:?} {seen:?}");
-            assert!(close(sight[36].hypot(sight[37]), 1.0));
+            // Cuánto está girado el cubo respecto a la mano, contando que cada cuarto de vuelta es igual.
+            let palm = task.robot().model().find_link("palm").unwrap();
+            let hand = task.robot().link_pose(palm).rotation * Vec3::Y;
+            let edge = task.cube().orientation.to_rotation() * Vec3::X;
+            let along = Vec3::new(
+                edge.x * hand.x + edge.y * hand.y,
+                edge.y * hand.x - edge.x * hand.y,
+                0.0,
+            );
+            // Doblar el ángulo dos veces: (c² - s², 2cs).
+            let twice = |v: Vec3| Vec3::new(v.x * v.x - v.y * v.y, 2.0 * v.x * v.y, 0.0);
+            let turned = twice(twice(along * along.norm().recip()));
+            assert!(close(sight[36], turned.x) && close(sight[37], turned.y));
             before = cube;
         }
     }
