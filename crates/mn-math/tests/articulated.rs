@@ -56,9 +56,7 @@ fn release(inertia: ArticulatedInertia, axis: MotionVec) -> ArticulatedInertia {
 /// Un cuerpo con otro colgado de una bisagra: ya no se parece a un sólido rígido.
 fn articulated() -> impl Strategy<Value = ArticulatedInertia> {
     (body(), body(), hinge(), transform()).prop_map(|(parent, child, axis, pose)| {
-        let mut sum = ArticulatedInertia::from(parent);
-        sum += release(child.into(), axis).to_parent(pose);
-        sum
+        ArticulatedInertia::from(parent) + release(child.into(), axis).to_parent(pose)
     })
 }
 
@@ -83,6 +81,18 @@ proptest! {
         let inertia = ArticulatedInertia::from(body);
         let error = inertia * motion - body * motion;
         prop_assert!(force_size(error) <= ROUNDING * size(inertia));
+    }
+
+    #[test]
+    fn two_bodies_need_the_force_of_both(
+        first in articulated(),
+        second in articulated(),
+        motion in motion(),
+    ) {
+        let mut both = first;
+        both += second;
+        let error = both * motion - (first * motion + second * motion);
+        prop_assert!(force_size(error) <= ROUNDING * (size(first) + size(second)));
     }
 
     #[test]
