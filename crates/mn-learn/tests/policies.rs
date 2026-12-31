@@ -53,18 +53,20 @@ fn the_arm_reaches() {
 fn the_hopper_hops_at_the_speed_it_is_asked() {
     let policy = learned(include_str!("../../../policies/hop.json"), "hop");
     let task = Hop::new(Variety::USUAL).unwrap();
-    let mut places = Vec::new();
+    let (mut places, mut asked) = (Vec::new(), 0.0);
     let mut flying = 0;
     let (solved, audit) = examine(&policy, task, |task| {
-        if places.len() == 500 {
+        // Otra velocidad es otro episodio, aunque el anterior acabase antes de tiempo.
+        if task.asked_speed() != asked {
             places.clear();
+            asked = task.asked_speed();
         }
         places.push(task.place());
         flying += usize::from(!task.is_on_the_ground());
         if places.len() == 500 {
             // La velocidad media, contada aparte: lo avanzado en los últimos cinco segundos.
-            let speed = (places[499] - places[249]) / 5.0;
-            assert!((task.average_speed() - speed).abs() < 1e-9);
+            let speed: f64 = (places[499] - places[249]) / 5.0;
+            assert!((task.average_speed() - speed).abs() < 1e-9, "{speed}");
             let near = (speed - task.asked_speed()).abs() < 0.2 * task.asked_speed();
             assert_eq!(task.solved(), near);
         }
