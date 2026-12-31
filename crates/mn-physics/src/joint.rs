@@ -1,3 +1,5 @@
+use mn_model::Drive;
+
 use crate::WorldError;
 
 /// Lo que frena, pesa y mueve a una articulación. Las de deslizamiento van en newtons y metros; las de
@@ -36,6 +38,27 @@ pub enum Command {
     Off,
     Effort(f64),
     Position(f64),
+}
+
+impl From<&Drive> for JointPhysics {
+    /// Sin motor si al fichero le falta algo para saber cómo es.
+    fn from(drive: &Drive) -> Self {
+        let motor = drive.servo.and_then(|servo| {
+            Some(Motor {
+                stall_effort: drive.effort?,
+                free_speed: drive.velocity?,
+                stiffness: servo.stiffness,
+                damping: servo.damping,
+                delay: servo.delay,
+            })
+        });
+        Self {
+            damping: drive.damping,
+            friction: drive.friction,
+            reflected_inertia: drive.servo.map_or(0.0, |servo| servo.rotor_inertia),
+            motor,
+        }
+    }
 }
 
 impl JointPhysics {

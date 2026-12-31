@@ -1,5 +1,5 @@
 use mn_math::{ForceVec, MotionVec, Transform, UnitQuat, Vec3};
-use mn_model::{Base, LinkId, Model};
+use mn_model::{Base, Drive, LinkId, Model};
 
 use crate::factor::Factor;
 use crate::joint::JointLaw;
@@ -144,6 +144,20 @@ impl Robot {
         joint
             .on_the_way
             .resize((delay / self.timestep).round() as usize, Command::Off);
+        Ok(())
+    }
+
+    /// Pone en cada articulación lo que dice un URDF.
+    ///
+    /// # Errors
+    ///
+    /// Si es de otro robot o algún número no puede ser.
+    pub fn fit(&mut self, drives: &[Drive]) -> Result<(), WorldError> {
+        for drive in drives {
+            let link = self.model().find_joint(&drive.joint);
+            let link = link.ok_or_else(|| WorldError::NotAMovingJoint(drive.joint.clone()))?;
+            self.set_joint(link, drive.into())?;
+        }
         Ok(())
     }
 
