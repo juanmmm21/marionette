@@ -25,8 +25,8 @@ pub trait Real:
 {
     const ZERO: Self;
     const ONE: Self;
-    #[must_use]
-    fn tanh(self) -> Self;
+    /// Cambia cada número por su tangente hiperbólica, o por algo que no se distingue de ella al redondear.
+    fn squash(numbers: &mut [Self]);
     #[must_use]
     fn sqrt(self) -> Self;
     #[must_use]
@@ -39,13 +39,13 @@ pub trait Real:
 }
 
 macro_rules! real {
-    ($kind:ty) => {
+    ($kind:ty, $squash:expr) => {
         impl Real for $kind {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;
 
-            fn tanh(self) -> Self {
-                self.tanh()
+            fn squash(numbers: &mut [Self]) {
+                numbers.iter_mut().for_each(|x| *x = $squash(*x));
             }
 
             fn sqrt(self) -> Self {
@@ -67,8 +67,33 @@ macro_rules! real {
     };
 }
 
-real!(f32);
-real!(f64);
+real!(f32, quick_tanh);
+real!(f64, f64::tanh);
+
+/// Un cociente de polinomios que se aparta de la tangente hiperbólica menos de `5e-7`. Sin saltos ni llamadas, el
+/// compilador lo hace de ocho en ocho; la de la biblioteca va de una en una y era lo que más tardaba de la red.
+fn quick_tanh(x: f32) -> f32 {
+    /// A partir de aquí, en `f32` ya es uno.
+    const FURTHEST: f32 = 7.905_31;
+    const TOP: [f32; 7] = [
+        -2.760_768_5e-16,
+        2.000_188e-13,
+        -8.604_672e-11,
+        5.122_297e-8,
+        1.485_722_4e-5,
+        6.372_619e-4,
+        4.893_524_6e-3,
+    ];
+    const BOTTOM: [f32; 4] = [1.198_258_4e-6, 1.185_347_1e-4, 2.268_434_6e-3, 4.893_525e-3];
+    let x = x.clamp(-FURTHEST, FURTHEST);
+    let square = x * x;
+    let along = |factors: &[f32]| {
+        factors
+            .iter()
+            .fold(0.0, |sum, factor| sum * square + factor)
+    };
+    x * along(&TOP) / along(&BOTTOM)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum NetworkError {
@@ -209,9 +234,9 @@ impl<T: Real> Network<T> {
                 for (&x, row) in from.iter().zip(weights.chunks_exact(height)) {
                     add_scaled(to, row, x);
                 }
-                if layer + 2 < self.sizes.len() {
-                    to.iter_mut().for_each(|y| *y = y.tanh());
-                }
+            }
+            if layer + 2 < self.sizes.len() {
+                T::squash(to);
             }
         }
         &tape.layers[self.sizes.len() - 1]
@@ -262,9 +287,8 @@ impl<T: Real> Network<T> {
                 for ((slope, &x), row) in
                     inner.iter_mut().zip(from).zip(weights.chunks_exact(height))
                 {
-                    let sum: T = row.iter().zip(outer).map(|(&w, &s)| w * s).sum();
                     // `x` ya es el `tanh`, y su derivada es `1 − x²`.
-                    *slope = sum * (T::ONE - x * x);
+                    *slope = dot(row, outer) * (T::ONE - x * x);
                 }
             }
             std::mem::swap(outer, inner);
@@ -294,6 +318,20 @@ fn add_scaled<T: Real>(sum: &mut [T], other: &[T], factor: T) {
     for (sum, &other) in sum.iter_mut().zip(other) {
         *sum += other * factor;
     }
+}
+
+/// Suma en ocho montones a la vez: en uno solo, cada suma tendría que esperar a la anterior.
+fn dot<T: Real>(left: &[T], right: &[T]) -> T {
+    let (left, left_rest) = left.as_chunks::<8>();
+    let (right, right_rest) = right.as_chunks::<8>();
+    let mut sums = [T::ZERO; 8];
+    for (left, right) in left.iter().zip(right) {
+        for ((sum, &l), &r) in sums.iter_mut().zip(left).zip(right) {
+            *sum += l * r;
+        }
+    }
+    let rest = left_rest.iter().zip(right_rest).map(|(&l, &r)| l * r);
+    sums.into_iter().chain(rest).sum()
 }
 
 /// Una matriz de `rows` por `columns` al azar en la que las filas, o las columnas si son menos, miden uno y
@@ -326,4 +364,32 @@ fn orthogonal(rows: usize, columns: usize, random: &mut Random) -> Vec<f64> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_quick_tanh_is_the_tanh() {
+        let worst = (-120_000..=120_000)
+            .map(|i| i as f32 * 1e-4)
+            .map(|x| (f64::from(quick_tanh(x)) - f64::from(x).tanh()).abs())
+            .fold(0.0, f64::max);
+        // Cuatro veces lo que hay entre dos `f32` seguidos cerca del uno, que es lo que suman sus redondeos.
+        assert!(worst < 5e-7, "{worst:e}");
+        assert_eq!(quick_tanh(0.0), 0.0);
+        assert_eq!(quick_tanh(f32::INFINITY), quick_tanh(20.0));
+        // Un número que no lo es tiene que verse, no taparse.
+        assert!(quick_tanh(f32::NAN).is_nan());
+    }
+
+    #[test]
+    fn a_dot_product_counts_every_number() {
+        for length in [0, 1, 7, 8, 9, 27] {
+            let numbers: Vec<f64> = (1..=length).map(f64::from).collect();
+            let expected = f64::from(length * (length + 1) * (2 * length + 1) / 6);
+            assert_eq!(dot(&numbers, &numbers), expected);
+        }
+    }
 }
