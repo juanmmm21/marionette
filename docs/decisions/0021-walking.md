@@ -28,3 +28,17 @@ The rules of ADR 0019 (no two robots are the same) and ADR 0020 (an auditor) app
 - Actions are shifts around a standing posture, as in the hopper, and not of the set point, as in the arm: a gait is
   a rhythm, and what has to be found is where each joint goes at each moment.
 - The reward has several terms, and their weights are a matter of taste. The exam has none of them.
+
+## Results
+
+`trainings/walk.toml`, 39 million steps, three seeds. Each policy was examined with 500 quadrupeds it had not seen.
+
+| Seed | Usual variety | 1.5 times as varied | 1.9 times as varied |
+| --- | --- | --- | --- |
+| 0 | 483 | 465 | 443 |
+| 1 | 485 | 467 | 446 |
+| 2 | 496 | 472 | 442 |
+
+In the exams with the usual variety, motors did between 58 and 70 J of work per episode. At most 0.009 J appeared from
+nowhere, no shape went into another by a hundredth of a millimetre, and no motor went over its limit by more than
+0.0002 N m.

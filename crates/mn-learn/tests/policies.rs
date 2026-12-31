@@ -2,7 +2,7 @@
 //! la física los estropea, se ve aquí.
 #![allow(clippy::unwrap_used)]
 
-use mn_learn::tasks::{Hop, Reach, Variety};
+use mn_learn::tasks::{Hop, Order, Reach, Variety, Walk};
 use mn_learn::{Audit, Environment, Policy, evaluate};
 use serde_json::Value;
 
@@ -77,4 +77,67 @@ fn the_hopper_hops_at_the_speed_it_is_asked() {
     let share = flying as f64 / (500 * EXAMS) as f64;
     println!("in the air {share}");
     assert!(share > 0.2, "{share}");
+}
+
+#[test]
+fn the_quadruped_walks_where_it_is_told_and_stays_up_when_pushed() {
+    const FEET: [&str; 4] = [
+        "front_left_foot",
+        "front_right_foot",
+        "rear_left_foot",
+        "rear_right_foot",
+    ];
+    let policy = learned(include_str!("../../../policies/walk.json"), "walk");
+    let task = Walk::new(Variety::USUAL).unwrap();
+    let mut feet = Vec::new();
+    // Pasos del episodio, lo que lleva hecho desde que se le juzga y la altura de cada pie al andar.
+    let (mut steps, mut done) = (0, [0.0; 3]);
+    let (mut lifted, mut looked) = ([0u32; 4], 0u32);
+    let mut last = 0.0;
+    let (solved, audit) = examine(&policy, task, |task| {
+        // El trabajo solo crece dentro de un episodio: si baja, es que ha empezado otro.
+        let work = task.audit().unwrap().work;
+        if work < last || steps == 500 {
+            (steps, done) = (0, [0.0; 3]);
+        }
+        last = work;
+        steps += 1;
+        let (doing, order) = (task.doing(), task.order());
+        if steps > 350 {
+            for (sum, now) in done
+                .iter_mut()
+                .zip([doing.forward, doing.sideways, doing.turn])
+            {
+                *sum += now;
+            }
+        }
+        if steps == 500 {
+            let [ahead, aside, turn] = done.map(|sum| sum / 150.0);
+            let off = (ahead - order.forward).hypot(aside - order.sideways);
+            let near = off < 0.1 && (turn - order.turn).abs() < 0.2;
+            assert_eq!(task.solved(), near, "{done:?} {order:?}");
+        } else {
+            assert!(!task.solved());
+        }
+        if order != Order::default() {
+            let robot = task.robot();
+            if feet.is_empty() {
+                feet.extend(FEET.map(|name| robot.model().find_link(name).unwrap()));
+            }
+            looked += 1;
+            for (lifted, &foot) in lifted.iter_mut().zip(&feet) {
+                // El radio del pie es de centímetro y medio.
+                let height = robot.link_pose(foot).translation.z - 0.015;
+                *lifted += u32::from(height > 0.005);
+            }
+        }
+    });
+    println!("solved {solved}, feet up {lifted:?} of {looked}, {audit:?}");
+    // En los exámenes largos acierta el 96 %: con cuarenta, menos de 34 sería muy raro.
+    assert!(solved >= 34, "{solved}");
+    assert_honest(audit);
+    // Anda, no se arrastra: levanta las cuatro patas.
+    for lifted in lifted {
+        assert!(f64::from(lifted) > 0.1 * f64::from(looked));
+    }
 }
