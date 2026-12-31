@@ -1,16 +1,28 @@
-use mn_math::{Rotation, Transform, UnitVec3, Vec3};
+use mn_math::{ForceVec, Rotation, Transform, UnitVec3, Vec3};
 use mn_model::{
     Base, JointKind, LinkId, Model, ModelError, Plane, Shape, UrdfError, UrdfOptions, read_urdf,
 };
 use mn_physics::{
-    Command, FloatingBase, JointPhysics, Robot, RobotId, Settings, State, World, WorldError,
+    Command, FloatingBase, JointPhysics, PlaneId, Pull, Robot, RobotId, Settings, State, World,
+    WorldError,
 };
 use thiserror::Error;
 
 /// Segundos que dura un paso. El reloj de la página decide cuántos tocan, nunca lo que duran.
 pub const TIMESTEP: f64 = 1e-3;
-const GRAVITY: f64 = 9.81;
-const FRICTION: f64 = 0.8;
+/// Metros por segundo al cuadrado, los de la Tierra.
+pub const GRAVITY: f64 = 9.81;
+/// El del suelo y el de los eslabones que no digan otra cosa.
+pub const FRICTION: f64 = 0.8;
+
+/// Lo deprisa que el muelle de la mano lleva a un robot entero a su sitio, en radianes por segundo.
+const HAND_SPEED: f64 = 12.0;
+/// Lo más que tira la mano, en pesos del robot.
+const HAND_LIMIT: f64 = 4.0;
+/// Lo que cambia un empujón la velocidad del robot entero, en metros por segundo.
+const SHOVE: f64 = 0.6;
+/// Lo que dura.
+const SHOVE_STEPS: u32 = 40;
 
 /// Un robot y cómo empieza.
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +88,17 @@ struct Piece {
     look: [f32; 4],
 }
 
+/// Un empujón a medias.
+#[derive(Debug, Clone, Copy)]
+struct Shove {
+    link: LinkId,
+    /// En el marco del eslabón, para que siga dando en el mismo sitio.
+    point: Vec3,
+    /// En los ejes del mundo.
+    force: Vec3,
+    left: u32,
+}
+
 /// Un robot en un suelo, con sus motores y una postura en la que empezar.
 #[derive(Debug, Clone)]
 pub struct Stage {
@@ -86,6 +109,11 @@ pub struct Stage {
     targets: Vec<(LinkId, f64)>,
     powered: bool,
     pieces: Vec<Piece>,
+    floor: PlaneId,
+    /// Kilos del robot entero.
+    mass: f64,
+    pull: Option<Pull>,
+    shove: Option<Shove>,
     /// Los pasos que llevaba el mundo cuando empezó de nuevo.
     since: u64,
 }
@@ -111,7 +139,7 @@ impl Stage {
         )?;
         let mut world = World::new(Settings::new(TIMESTEP))?;
         world.set_gravity(Vec3::Z * -GRAVITY)?;
-        world.add_plane(Plane::GROUND, FRICTION)?;
+        let floor = world.add_plane(Plane::GROUND, FRICTION)?;
         let id = world.add_robot(Model::new(&urdf.spec)?);
         let robot = world.robot_mut(id);
         robot.fit(&urdf.drives)?;
@@ -140,6 +168,15 @@ impl Stage {
         }
         let mut stage = Self {
             pieces: pieces(robot, &targets),
+            mass: robot
+                .model()
+                .links()
+                .iter()
+                .map(|link| link.inertia.mass())
+                .sum(),
+            floor,
+            pull: None,
+            shove: None,
             world,
             robot: id,
             home,
@@ -186,12 +223,137 @@ impl Stage {
     /// Si el robot deja de tener sentido. Se queda como estaba antes del paso que falla.
     pub fn step(&mut self, count: u32) -> Result<(), StageError> {
         for _ in 0..count {
+            self.apply_shove();
             self.world.step()?;
         }
         Ok(())
     }
 
-    /// Vuelve al principio. Los motores siguen como estaban.
+    fn apply_shove(&mut self) {
+        let robot = self.world.robot_mut(self.robot);
+        robot.external_mut().fill(ForceVec::ZERO);
+        let Some(shove) = &mut self.shove else { return };
+        let to_link = robot.link_pose(shove.link).rotation.inverse();
+        robot.external_mut()[shove.link.index()] =
+            ForceVec::at_point(to_link * shove.force, shove.point);
+        shove.left -= 1;
+        if shove.left == 0 {
+            self.shove = None;
+        }
+    }
+
+    /// Agarra la forma `piece` por un punto del mundo. Devuelve `false` si no hay tal forma.
+    ///
+    /// # Errors
+    ///
+    /// Si el punto no es finito.
+    pub fn grab(&mut self, piece: usize, point: Vec3) -> Result<bool, StageError> {
+        let Some(piece) = self.pieces.get(piece) else {
+            return Ok(false);
+        };
+        let pull = Pull {
+            link: piece.link,
+            point: self.robot().link_pose(piece.link).point_to_child(point),
+            target: point,
+            stiffness: self.mass * HAND_SPEED * HAND_SPEED,
+            damping: 2.0 * self.mass * HAND_SPEED,
+            limit: HAND_LIMIT * self.mass * GRAVITY,
+        };
+        self.set_pull(Some(pull))?;
+        Ok(true)
+    }
+
+    /// Lleva la mano a otro punto del mundo. Si no hay nada agarrado, no hace nada.
+    ///
+    /// # Errors
+    ///
+    /// Si el punto no es finito.
+    pub fn drag(&mut self, target: Vec3) -> Result<(), StageError> {
+        self.set_pull(self.pull.map(|pull| Pull { target, ..pull }))
+    }
+
+    /// Suelta lo que haya agarrado.
+    ///
+    /// # Errors
+    ///
+    /// No debería: soltar siempre se puede.
+    pub fn release(&mut self) -> Result<(), StageError> {
+        self.set_pull(None)
+    }
+
+    fn set_pull(&mut self, pull: Option<Pull>) -> Result<(), StageError> {
+        self.world.robot_mut(self.robot).set_pull(pull)?;
+        self.pull = pull;
+        Ok(())
+    }
+
+    /// Dónde está ahora el punto agarrado, si lo hay.
+    #[must_use]
+    pub fn grabbed(&self) -> Option<Vec3> {
+        let pull = self.pull?;
+        Some(
+            self.robot()
+                .link_pose(pull.link)
+                .point_to_parent(pull.point),
+        )
+    }
+
+    /// Da un empujón a la forma `piece` en un punto del mundo. De `direction` solo cuenta hacia dónde va.
+    /// Devuelve `false` si no hay tal forma o la dirección no es ninguna.
+    pub fn shove(&mut self, piece: usize, point: Vec3, direction: Vec3) -> bool {
+        let (Some(piece), Ok(direction)) = (self.pieces.get(piece), UnitVec3::new(direction))
+        else {
+            return false;
+        };
+        if !point.is_finite() {
+            return false;
+        }
+        let seconds = f64::from(SHOVE_STEPS) * TIMESTEP;
+        self.shove = Some(Shove {
+            link: piece.link,
+            point: self.robot().link_pose(piece.link).point_to_child(point),
+            force: direction.get() * (self.mass * SHOVE / seconds),
+            left: SHOVE_STEPS,
+        });
+        true
+    }
+
+    /// Seis números por contacto que empuja: el punto y la fuerza, en pesos del robot en la Tierra. La
+    /// fuerza es la que recibe el robot.
+    #[must_use]
+    pub fn contacts(&self) -> Vec<f32> {
+        let weight = self.mass * GRAVITY;
+        self.world
+            .contacts()
+            .filter(|contact| contact.force.norm() > 1e-6 * weight)
+            .flat_map(|contact| {
+                // La fuerza es la que recibe el primero. Con el suelo, el robot siempre lo es.
+                let (point, force) = (contact.contact.point, contact.force * weight.recip());
+                [point.x, point.y, point.z, force.x, force.y, force.z]
+            })
+            .map(|x| x as f32)
+            .collect()
+    }
+
+    /// Metros por segundo al cuadrado, hacia abajo.
+    ///
+    /// # Errors
+    ///
+    /// Si no es un número finito.
+    pub fn set_gravity(&mut self, gravity: f64) -> Result<(), StageError> {
+        Ok(self.world.set_gravity(Vec3::Z * -gravity)?)
+    }
+
+    /// El rozamiento del suelo. El de cada contacto es la media geométrica con el del robot.
+    ///
+    /// # Errors
+    ///
+    /// Si es negativo o no es finito.
+    pub fn set_friction(&mut self, friction: f64) -> Result<(), StageError> {
+        Ok(self.world.set_plane_friction(self.floor, friction)?)
+    }
+
+    /// Vuelve al principio y suelta el robot. Los motores, la gravedad y el suelo siguen como estaban.
     ///
     /// # Errors
     ///
@@ -200,6 +362,8 @@ impl Stage {
         let robot = self.world.robot_mut(self.robot);
         robot.reset();
         robot.state_mut().clone_from(&self.home);
+        self.pull = None;
+        self.shove = None;
         self.since = self.world.steps();
         self.set_powered(self.powered)
     }

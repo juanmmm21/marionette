@@ -3,8 +3,9 @@
 
 mod stage;
 
-pub use stage::{ROBOTS, Stage, StageError, TIMESTEP};
+pub use stage::{FRICTION, GRAVITY, ROBOTS, Stage, StageError, TIMESTEP};
 
+use mn_math::Vec3;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// Los robots que se pueden sacar.
@@ -12,6 +13,20 @@ use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 #[must_use]
 pub fn robot_names() -> Vec<String> {
     ROBOTS.iter().map(|robot| robot.name.to_owned()).collect()
+}
+
+/// La gravedad con la que empieza todo, en metros por segundo al cuadrado.
+#[wasm_bindgen(js_name = defaultGravity)]
+#[must_use]
+pub fn default_gravity() -> f64 {
+    GRAVITY
+}
+
+/// El rozamiento del suelo con el que empieza todo.
+#[wasm_bindgen(js_name = defaultFriction)]
+#[must_use]
+pub fn default_friction() -> f64 {
+    FRICTION
 }
 
 /// Un robot en un suelo.
@@ -60,6 +75,75 @@ impl Simulation {
     #[wasm_bindgen(js_name = setPowered)]
     pub fn set_powered(&mut self, powered: bool) -> Result<(), JsError> {
         Ok(self.0.set_powered(powered)?)
+    }
+
+    /// Agarra una forma por un punto del mundo. Devuelve `false` si no la hay.
+    ///
+    /// # Errors
+    ///
+    /// Si el punto no es finito.
+    pub fn grab(&mut self, piece: usize, x: f64, y: f64, z: f64) -> Result<bool, JsError> {
+        Ok(self.0.grab(piece, Vec3::new(x, y, z))?)
+    }
+
+    /// Lleva la mano a otro punto del mundo.
+    ///
+    /// # Errors
+    ///
+    /// Si el punto no es finito.
+    pub fn drag(&mut self, x: f64, y: f64, z: f64) -> Result<(), JsError> {
+        Ok(self.0.drag(Vec3::new(x, y, z))?)
+    }
+
+    /// Suelta lo que haya agarrado.
+    ///
+    /// # Errors
+    ///
+    /// No debería: soltar siempre se puede.
+    pub fn release(&mut self) -> Result<(), JsError> {
+        Ok(self.0.release()?)
+    }
+
+    /// Dónde está ahora el punto agarrado: tres números, o ninguno.
+    #[must_use]
+    pub fn grabbed(&self) -> Vec<f32> {
+        let point = self.0.grabbed();
+        point.map_or_else(Vec::new, |p| vec![p.x as f32, p.y as f32, p.z as f32])
+    }
+
+    /// Da un empujón a una forma, en un punto y hacia una dirección. Devuelve `false` si no puede ser.
+    pub fn shove(&mut self, piece: usize, point: &[f64], direction: &[f64]) -> bool {
+        let (&[x, y, z], &[dx, dy, dz]) = (point, direction) else {
+            return false;
+        };
+        self.0
+            .shove(piece, Vec3::new(x, y, z), Vec3::new(dx, dy, dz))
+    }
+
+    /// Seis números por contacto que empuja: el punto y la fuerza, en pesos del robot en la Tierra.
+    #[must_use]
+    pub fn contacts(&self) -> Vec<f32> {
+        self.0.contacts()
+    }
+
+    /// Metros por segundo al cuadrado, hacia abajo.
+    ///
+    /// # Errors
+    ///
+    /// Si no es un número finito.
+    #[wasm_bindgen(js_name = setGravity)]
+    pub fn set_gravity(&mut self, gravity: f64) -> Result<(), JsError> {
+        Ok(self.0.set_gravity(gravity)?)
+    }
+
+    /// El rozamiento del suelo.
+    ///
+    /// # Errors
+    ///
+    /// Si es negativo o no es finito.
+    #[wasm_bindgen(js_name = setFriction)]
+    pub fn set_friction(&mut self, friction: f64) -> Result<(), JsError> {
+        Ok(self.0.set_friction(friction)?)
     }
 
     /// Segundos desde el principio.
