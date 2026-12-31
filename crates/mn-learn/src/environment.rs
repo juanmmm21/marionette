@@ -1,0 +1,47 @@
+use mn_physics::WorldError;
+
+use crate::Random;
+
+/// Por qué se acaba un episodio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Después de esto ya no viene nada bueno.
+    Failed,
+    /// Se ha cortado, pero el robot podría haber seguido.
+    TimeUp,
+}
+
+/// Lo que sale de una acción.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Outcome {
+    pub reward: f32,
+    pub end: Option<End>,
+}
+
+/// Una copia de una tarea.
+pub trait Environment: Send {
+    /// Cuántos números ve la red.
+    fn observation_size(&self) -> usize;
+
+    /// Cuántos números decide la red. Van de −1 a 1; lo que se pase, se recorta.
+    fn action_size(&self) -> usize;
+
+    /// Empieza un episodio y escribe lo primero que se ve.
+    ///
+    /// # Errors
+    ///
+    /// Si la física no acepta la postura de partida.
+    fn reset(&mut self, random: &mut Random, observation: &mut [f32]) -> Result<(), WorldError>;
+
+    /// Hace `action` durante un paso de control y escribe lo que se ve después.
+    ///
+    /// # Errors
+    ///
+    /// Si la física falla.
+    fn step(
+        &mut self,
+        action: &[f32],
+        random: &mut Random,
+        observation: &mut [f32],
+    ) -> Result<Outcome, WorldError>;
+}

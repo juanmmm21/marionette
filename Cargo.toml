@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/mn-math", "crates/mn-model", "crates/mn-physics", "crates/mn-wasm"]
+members = [
+    "crates/mn-learn",
+    "crates/mn-math",
+    "crates/mn-model",
+    "crates/mn-physics",
+    "crates/mn-wasm",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +22,7 @@ mn-model = { path = "crates/mn-model" }
 mn-physics = { path = "crates/mn-physics" }
 dhat = "0.3"
 proptest = "1"
+rayon = "1"
 roxmltree = "0.21"
 thiserror = "2"
 wasm-bindgen = "0.2"
