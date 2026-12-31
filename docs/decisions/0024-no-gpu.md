@@ -37,6 +37,6 @@ Seconds per iteration on an eight-core desktop processor (sixteen threads), with
 ## Consequences
 
 - The tangent no longer depends on the system library, so a training depends a little less on the machine.
-- Sixteen threads are ten times faster than one with the quadruped and five times with the arm. What does not scale is
-  shuffling, adding gradients and the statistics of what is seen, which one thread does. It matters in the small tasks,
-  which take two minutes.
+- Sixteen threads are ten times faster than one with the quadruped and five times with the arm. One thread still
+  does the shuffling, the adding of gradients and the statistics of what is seen. It shows in the small tasks, which
+  take two or three minutes anyway.
