@@ -415,3 +415,69 @@ impl Exhibit for Walk {
         };
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// El rozamiento con el suelo: lo más que empuja un pie de lado, por cada newton que carga, si el robot
+    /// llega resbalando.
+    fn grip(task: &mut Walk) -> f64 {
+        let base = task.actor.robot_mut().state_mut().base.as_mut().unwrap();
+        base.velocity.linear = Vec3::X * 3.0;
+        let mut most = 0.0f64;
+        for _ in 0..100 {
+            task.actor.advance(1).unwrap();
+            for contact in task.actor.world.contacts() {
+                let force = contact.force;
+                if force.z != 0.0 {
+                    most = most.max((force.x.hypot(force.y) / force.z).abs());
+                }
+            }
+        }
+        most
+    }
+
+    #[test]
+    fn robots_start_ready_to_walk_and_no_two_are_the_same() {
+        let mut task = Walk::new(Variety::USUAL).unwrap();
+        let mut random = Random::new(9, 0);
+        let mut sight = vec![0.0; task.observation_size()];
+        // Por orden: los tres ángulos de una pata, cuándo llega cada empujón y lo que agarra el suelo.
+        // Lo que agarran dos cosas es la media geométrica de las dos.
+        let slip = 0.6 * Variety::USUAL.friction;
+        let limits = [
+            (-0.1, 0.1),
+            (0.6, 0.8),
+            (-1.5, -1.3),
+            (50.0, 199.0),
+            (260.0, 329.0),
+            ((1.0 - slip).sqrt(), (1.0 + slip).sqrt()),
+        ];
+        let mut seen = [(f64::INFINITY, f64::NEG_INFINITY); 6];
+        let mut still = Walk::new(Variety::NONE).unwrap();
+        still.reset(&mut random, &mut sight).unwrap();
+        let usual = grip(&mut still);
+        for _ in 0..1000 {
+            task.reset(&mut random, &mut sight).unwrap();
+            let (hip, _) = task.actor.joint(0);
+            let (thigh, _) = task.actor.joint(1);
+            let (knee, _) = task.actor.joint(2);
+            let [first, second] = task.pushes.map(|push| f64::from(push.start));
+            // Los pies, a unos dos centímetros del suelo: con las patas algo distintas no quedan todos igual.
+            for place in task.feet_places() {
+                assert!((0.005..0.04).contains(&(place.z - SOLE)), "{place:?}");
+            }
+            let numbers = [hip, thigh, knee, first, second, grip(&mut task) / usual];
+            for (seen, number) in seen.iter_mut().zip(numbers) {
+                *seen = (seen.0.min(number), seen.1.max(number));
+            }
+        }
+        for ((least, most), (low, high)) in seen.into_iter().zip(limits) {
+            let near = 0.03 * (high - low);
+            assert!((low - 1e-9..low + near).contains(&least), "{least} {low}");
+            assert!((high - near..high + 1e-9).contains(&most), "{most} {high}");
+        }
+    }
+}
