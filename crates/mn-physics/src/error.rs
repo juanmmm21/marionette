@@ -11,3 +11,12 @@ pub enum DynamicsError {
     )]
     Singular { link: String },
 }
+
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum SimulationError {
+    #[error("the time step must be a positive number of seconds, got {0}")]
+    InvalidTimestep(f64),
+    /// El primer paso es el cero.
+    #[error("step {step} failed: {source}")]
+    Step { step: u64, source: DynamicsError },
+}

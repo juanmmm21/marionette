@@ -1,4 +1,4 @@
-use mn_math::{ForceVec, MotionVec, UnitQuat, Vec3};
+use mn_math::{ForceVec, MotionVec, Transform, UnitQuat, Vec3};
 use mn_model::{Base, Model};
 
 /// Dónde está una base suelta y cómo se mueve.
@@ -8,6 +8,14 @@ pub struct FloatingBase {
     pub position: Vec3,
     /// En el marco de la base, no en el del mundo.
     pub velocity: MotionVec,
+}
+
+impl FloatingBase {
+    /// La de la base en el mundo.
+    #[must_use]
+    pub fn pose(self) -> Transform {
+        Transform::new(self.orientation.to_rotation(), self.position)
+    }
 }
 
 /// Postura y velocidad de un robot. Las articulaciones van por [`coordinate`](mn_model::Joint).
@@ -93,5 +101,19 @@ impl Efforts {
             base: ForceVec::ZERO,
             joints: vec![0.0; model.coordinate_count()],
         }
+    }
+}
+
+/// En julios.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Energy {
+    pub kinetic: f64,
+    pub potential: f64,
+}
+
+impl Energy {
+    #[must_use]
+    pub fn total(self) -> f64 {
+        self.kinetic + self.potential
     }
 }

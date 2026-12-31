@@ -1,7 +1,7 @@
-use mn_math::{ArticulatedInertia, ForceVec, MotionVec, RigidInertia, Rotation, Transform, Vec3};
+use mn_math::{ArticulatedInertia, ForceVec, MotionVec, RigidInertia, Transform, Vec3};
 use mn_model::{Base, Link, Model};
 
-use crate::{Acceleration, DynamicsError, Efforts, Loads, MassMatrix, State};
+use crate::{Acceleration, DynamicsError, Efforts, Energy, Loads, MassMatrix, State};
 
 /// Un robot con la memoria que necesitan sus cuentas, reservada una sola vez.
 #[derive(Debug, Clone)]
@@ -15,6 +15,8 @@ pub struct Dynamics {
 struct Body {
     /// En su padre. En la base no se usa.
     pose: Transform,
+    /// Su pose en el mundo.
+    placed: Transform,
     velocity: MotionVec,
     /// Lo que se acelera por ir montado en un padre que gira, aunque su articulación vaya constante.
     drift: MotionVec,
@@ -43,6 +45,7 @@ impl Dynamics {
     pub fn new(model: Model) -> Self {
         let body = Body {
             pose: Transform::IDENTITY,
+            placed: Transform::IDENTITY,
             velocity: MotionVec::ZERO,
             drift: MotionVec::ZERO,
             acceleration: MotionVec::ZERO,
@@ -297,11 +300,69 @@ impl Dynamics {
         Ok(())
     }
 
+    /// Energía del robot. La potencial es cero con las masas a la altura del origen del mundo.
+    ///
+    /// # Errors
+    ///
+    /// Si algún dato es de otro robot, no es finito o lleva a un resultado que no lo es.
+    pub fn energy(&mut self, state: &State, gravity: Vec3) -> Result<Energy, DynamicsError> {
+        self.check_state(state)?;
+        check(gravity.is_finite(), "gravity", &self.model.links()[0])?;
+        self.place(state);
+        self.place_in_world(state);
+        self.spread_velocities(state);
+        let mut total = Energy {
+            kinetic: 0.0,
+            potential: 0.0,
+        };
+        for (body, link) in self.bodies.iter().zip(self.model.links()) {
+            let Transform {
+                rotation,
+                translation,
+            } = body.placed;
+            let first_moment =
+                rotation * link.inertia.first_moment() + translation * link.inertia.mass();
+            total.kinetic += link.inertia.kinetic_energy(body.velocity);
+            total.potential -= gravity.dot(first_moment);
+            check(total.total().is_finite(), "energy", link)?;
+        }
+        Ok(total)
+    }
+
+    /// Cantidad de movimiento de todo el robot, en los ejes del mundo y con el momento angular respecto
+    /// a su origen.
+    ///
+    /// # Errors
+    ///
+    /// Si algún dato es de otro robot, no es finito o lleva a un resultado que no lo es.
+    pub fn momentum(&mut self, state: &State) -> Result<ForceVec, DynamicsError> {
+        self.check_state(state)?;
+        self.place(state);
+        self.place_in_world(state);
+        self.spread_velocities(state);
+        let mut total = ForceVec::ZERO;
+        for (body, link) in self.bodies.iter().zip(self.model.links()) {
+            total += body.placed.force_to_parent(link.inertia * body.velocity);
+            check(total.is_finite(), "momentum", link)?;
+        }
+        Ok(total)
+    }
+
     fn place(&mut self, state: &State) {
         for (body, link) in self.bodies.iter_mut().zip(self.model.links()) {
             if let Some(joint) = &link.joint {
                 body.pose = joint.pose(joint.coordinate.map_or(0.0, |c| state.positions[c]));
             }
+        }
+    }
+
+    /// Las poses en el padre ya tienen que estar puestas.
+    fn place_in_world(&mut self, state: &State) {
+        for (index, link) in self.model.links().iter().enumerate() {
+            self.bodies[index].placed = match &link.joint {
+                Some(joint) => self.bodies[joint.parent.index()].placed * self.bodies[index].pose,
+                None => self.base_pose(state),
+            };
         }
     }
 
@@ -328,16 +389,19 @@ impl Dynamics {
     }
 
     fn gravity_in_base(&self, state: &State, loads: &Loads) -> Vec3 {
-        let rotation = match (state.base, self.model.base()) {
-            (Some(base), _) => base.orientation.to_rotation(),
-            (None, Base::Fixed(pose)) => pose.rotation,
-            // `check_state` no deja llegar aquí.
-            (None, Base::Floating) => Rotation::IDENTITY,
-        };
-        rotation.inverse_mul(loads.gravity)
+        self.base_pose(state).rotation.inverse_mul(loads.gravity)
     }
 
-    fn check_state(&self, state: &State) -> Result<(), DynamicsError> {
+    fn base_pose(&self, state: &State) -> Transform {
+        match (state.base, self.model.base()) {
+            (Some(base), _) => base.pose(),
+            (None, Base::Fixed(pose)) => pose,
+            // `check_state` no deja llegar aquí.
+            (None, Base::Floating) => Transform::IDENTITY,
+        }
+    }
+
+    pub(crate) fn check_state(&self, state: &State) -> Result<(), DynamicsError> {
         if state.base.is_some() != (self.model.base() == Base::Floating) {
             return Err(DynamicsError::Mismatch {
                 what: "coordinates of the base",
@@ -345,8 +409,7 @@ impl Dynamics {
         }
         if let Some(base) = state.base {
             let link = &self.model.links()[0];
-            let placed = Transform::new(base.orientation.to_rotation(), base.position);
-            check(placed.is_finite(), "position", link)?;
+            check(base.pose().is_finite(), "position", link)?;
             check(base.velocity.is_finite(), "velocity", link)?;
         }
         self.check_joints(&state.positions, "positions", "position")?;
