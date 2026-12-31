@@ -80,10 +80,9 @@ export class Hand {
 
   private touch(event: PointerEvent): { piece: number; point: Vector3 } | undefined {
     this.aim(event);
-    const pieces = this.pieces();
-    const hit = this.ray.intersectObjects(pieces, false)[0];
+    const hit = this.ray.intersectObjects(this.pieces(), false)[0];
     if (!hit) return undefined;
-    return { piece: pieces.indexOf(hit.object as Mesh), point: hit.point };
+    return { piece: Number(hit.object.userData.piece), point: hit.point };
   }
 
   private down(event: PointerEvent): void {

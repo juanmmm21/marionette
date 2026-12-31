@@ -116,6 +116,8 @@ h1 {
 }
 
 #robots,
+#levels,
+#pace,
 #controls,
 #panel {
   display: flex;
@@ -128,17 +130,18 @@ h1 {
   pointer-events: auto;
 }
 
-#robots {
+#robots,
+#levels {
   margin: 0;
   min-width: 0;
 }
 
-#robots label {
+:is(#robots, #levels) label {
   position: relative;
   cursor: pointer;
 }
 
-#robots input {
+:is(#robots, #levels) input {
   position: absolute;
   inset: 0;
   margin: 0;
@@ -146,7 +149,7 @@ h1 {
   cursor: pointer;
 }
 
-#robots span,
+:is(#robots, #levels) span,
 .switch {
   display: flex;
   align-items: center;
@@ -159,12 +162,12 @@ h1 {
     color 140ms ease-out;
 }
 
-#robots input:checked + span {
+:is(#robots, #levels) input:checked + span {
   background: var(--ink);
   color: var(--paper);
 }
 
-#robots input:focus-visible + span {
+:is(#robots, #levels) input:focus-visible + span {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -175,6 +178,88 @@ h1 {
   left: 50%;
   gap: 0.125rem;
   translate: -50% 0;
+}
+
+/* Encima de la barra, que mide 3,375rem. */
+#school {
+  position: fixed;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.375rem + 0.5rem);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gap));
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+#marks {
+  margin: 0;
+  color: var(--quiet);
+  text-align: center;
+}
+
+#levels {
+  white-space: nowrap;
+}
+
+#orders {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: var(--gap);
+}
+
+#pace {
+  display: grid;
+  width: 13rem;
+  padding: 0.75rem 1rem 0.375rem;
+}
+
+.pad {
+  position: relative;
+  width: 8.5rem;
+  height: 8.5rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background:
+    linear-gradient(var(--line), var(--line)) center / 1px 60% no-repeat,
+    linear-gradient(var(--line), var(--line)) center / 60% 1px no-repeat,
+    var(--raised);
+  box-shadow: var(--shadow);
+  touch-action: none;
+  cursor: grab;
+}
+
+.pad:active {
+  cursor: grabbing;
+}
+
+.pad:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.pad input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* El centro del botón llega al 80 % de la mitad del mando, que es lo que cuenta como todo. */
+.knob {
+  position: absolute;
+  top: calc(50% - 40% * var(--ahead, 0));
+  left: calc(50% + 40% * var(--side, 0));
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--on-lime);
+  border-radius: 50%;
+  background: var(--lime);
+  translate: -50% -50%;
 }
 
 /* Justo encima de la barra, que mide 3,375rem. */
@@ -190,6 +275,8 @@ h1 {
   padding: 1rem;
   overflow-y: auto;
   translate: -50% 0;
+  /* Mientras está abierto tapa lo que haya debajo. */
+  z-index: 1;
 }
 
 .dial {
@@ -348,7 +435,7 @@ button {
   .icon:not(.main):hover,
   .switch:hover,
   .wide:hover,
-  #robots label:hover input:not(:checked) + span {
+  :is(#robots, #levels) label:hover input:not(:checked) + span {
     background: var(--hover);
     color: var(--ink);
   }
@@ -379,17 +466,39 @@ button {
 }
 
 @media (max-width: 30rem) {
-  #robots {
+  #robots,
+  #school,
+  #levels {
     width: 100%;
   }
 
-  #robots label {
+  #school {
+    width: calc(100% - 2 * var(--gap));
+  }
+
+  :is(#robots, #levels) label {
     flex: 1;
   }
 
-  #robots span {
+  :is(#robots, #levels) span {
     justify-content: center;
     padding: 0 0.25rem;
+  }
+
+  /* Encima de lo que ha practicado, en la esquina que deja libre el robot. */
+  #orders {
+    right: var(--gap);
+    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 9.75rem);
+    left: auto;
+  }
+
+  .pad {
+    width: 7rem;
+    height: 7rem;
+  }
+
+  #pace {
+    width: 11rem;
   }
 
   #controls {
@@ -411,17 +520,24 @@ button {
   }
 }
 
-/* En los más estrechos no cabe todo en la barra: el tiempo se queda encima. */
+/* En los más estrechos no cabe todo en la barra, y el tiempo es lo que menos falta hace. */
 @media (max-width: 22rem) {
   #time {
-    position: absolute;
-    right: 0.75rem;
-    bottom: calc(100% + 0.375rem);
+    display: none;
   }
 }
 
 /* Un móvil tumbado: a un lado, y con toda la altura que haya. */
 @media (max-height: 30rem) and (min-width: 40rem) {
+  #marks {
+    display: none;
+  }
+
+  #pace {
+    width: 10rem;
+    padding-inline: 0.75rem;
+  }
+
   #panel {
     right: var(--gap);
     left: auto;

@@ -38,6 +38,22 @@ export function describeGravity(gravity: number): string {
   return place ? `${place.name} ${number(gravity)}` : number(gravity);
 }
 
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+
+/** Lo que ha practicado un robot, con la unidad en la que se entiende. */
+export function describePractice(seconds: number): string {
+  if (seconds < HOUR) return `${Math.max(1, Math.round(seconds / 60))} min`;
+  if (seconds < 2 * DAY) return `${Math.round(seconds / HOUR)} h`;
+  return `${Math.round(seconds / DAY)} días`;
+}
+
+/** Una orden con signo: hacia un lado, hacia el otro o ninguno. */
+export function describeOrder(value: number, more: string, less: string, none: string): string {
+  if (Math.abs(value) < 0.005) return none;
+  return `${value > 0 ? more : less} ${number(Math.abs(value))}`;
+}
+
 export function describeFloor(friction: number): string {
   const floor = FLOORS.find((each) => friction <= each.upTo);
   return `${floor?.name ?? ''} ${number(friction)}`;

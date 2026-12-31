@@ -10,21 +10,59 @@ import type { Vector3 } from 'three';
 
 import { Clock } from './clock';
 import type { Grip } from './hand';
+import { Pad } from './pad';
 import { RobotView } from './scene';
 import './styles.css';
-import load, { Simulation, defaultFriction, defaultGravity, robotNames } from './wasm/mn_wasm';
-import { describeFloor, describeGravity, number, snapGravity } from './words';
+import load, { Simulation, defaultFriction, defaultGravity, taskNames } from './wasm/mn_wasm';
+import {
+  describeFloor,
+  describeGravity,
+  describeOrder,
+  describePractice,
+  number,
+  snapGravity,
+} from './words';
 
-/** Cómo se llaman aquí los robots del motor. */
-const TITLES: Record<string, string> = {
-  quadruped: 'Cuadrúpedo',
-  arm: 'Brazo',
-  hopper: 'Saltador',
+interface Task {
+  title: string;
+  /** Quién lo hace. */
+  robot: string;
+  hint: string;
+  /** Con qué se dirige, si va a algún sitio. */
+  orders?: 'pad' | 'pace';
+}
+
+/** Lo que saben hacer los robots del motor, dicho aquí. */
+const TASKS: Record<string, Task> = {
+  walk: {
+    title: 'Andar',
+    robot: 'Cuadrúpedo',
+    hint: 'Dirígelo con el mando. Si lo tocas, lo empujas; si lo arrastras, tiras de él.',
+    orders: 'pad',
+  },
+  hop: {
+    title: 'Saltar',
+    robot: 'Saltador de una pierna',
+    hint: 'Elige a qué velocidad salta. Si lo tocas, lo empujas.',
+    orders: 'pace',
+  },
+  reach: {
+    title: 'Señalar',
+    robot: 'Brazo',
+    hint: 'Arrastra la bola rosa y el brazo irá detrás.',
+  },
 };
+
+/** Lo más que se le puede pedir al que anda: metros por segundo y radianes por segundo. */
+const FORWARD = 0.6;
+const BACKWARD = 0.3;
+const TURN = 0.8;
 
 /** Segundos que avanza el botón de paso: menos no se nota. */
 const NUDGE = 0.01;
 const SLOW = 0.1;
+/** Milisegundos que se queda la pista a la vista. */
+const READING = 9000;
 
 function find<T extends HTMLElement>(id: string, kind: new () => T): T {
   const element = document.getElementById(id);
@@ -47,9 +85,40 @@ const gravity = find('gravity', HTMLInputElement);
 const gravityValue = find('gravity-value', HTMLOutputElement);
 const friction = find('friction', HTMLInputElement);
 const frictionValue = find('friction-value', HTMLOutputElement);
+const orders = find('orders', HTMLElement);
+const pad = find('pad', HTMLDivElement);
+const ahead = find('ahead', HTMLInputElement);
+const side = find('side', HTMLInputElement);
+const pace = find('pace', HTMLLabelElement);
+const speed = find('speed', HTMLInputElement);
+const speedValue = find('speed-value', HTMLOutputElement);
+const school = find('school', HTMLElement);
+const marks = find('marks', HTMLParagraphElement);
+const levels = find('levels', HTMLFieldSetElement);
 const hint = find('hint', HTMLParagraphElement);
 const time = find('time', HTMLOutputElement);
+const robots = find('robots', HTMLFieldSetElement);
 const canvas = find('view', HTMLCanvasElement);
+
+/** Añade una opción a un grupo de los que solo dejan elegir una. */
+function addOption(
+  group: HTMLFieldSetElement,
+  name: string,
+  title: string,
+  chosen: () => void,
+): HTMLInputElement {
+  const label = document.createElement('label');
+  const option = document.createElement('input');
+  option.type = 'radio';
+  option.name = name;
+  option.value = title;
+  option.addEventListener('change', chosen);
+  const text = document.createElement('span');
+  text.textContent = title;
+  label.append(option, text);
+  group.append(label);
+  return option;
+}
 
 function complain(text: string, error: unknown): void {
   console.error(error);
@@ -62,8 +131,26 @@ interface Hands {
   grip?: Grip;
 }
 
+/** Lo aprendido en una tarea, que se descarga una vez. */
+const lessons = new Map<string, Promise<Uint8Array>>();
+
+function fetchLessons(name: string): Promise<Uint8Array> {
+  const known = lessons.get(name);
+  if (known) return known;
+  const fetched = fetch(`./levels/${name}.bin`).then(async (response) => {
+    if (!response.ok) throw new Error(`${response.status} al pedir ${response.url}`);
+    return new Uint8Array(await response.arrayBuffer());
+  });
+  lessons.set(name, fetched);
+  // Si ha fallado la red, la próxima vez se vuelve a intentar.
+  fetched.catch(() => lessons.delete(name));
+  return fetched;
+}
+
 function start(view: RobotView, hands: Hands): void {
-  const names = robotNames();
+  const names = taskNames().filter((name) => name in TASKS);
+  let current: Task | undefined;
+  let reading: ReturnType<typeof setTimeout> | undefined;
   let simulation: Simulation | undefined;
   let clock = new Clock(0.001);
   // Quien ha pedido menos movimiento decide cuándo empieza.
@@ -90,6 +177,27 @@ function start(view: RobotView, hands: Hands): void {
     view.showForces(forced ? simulation.contacts() : new Float32Array());
     view.showString(simulation.grabbed(), target);
     showTime();
+  };
+  const showOrders = (): void => {
+    speedValue.textContent = `${number(speed.valueAsNumber)} m/s`;
+    speed.ariaValueText = speedValue.textContent;
+    const { min, max } = speed;
+    const filled = (speed.valueAsNumber - Number(min)) / (Number(max) - Number(min));
+    speed.style.setProperty('--filled', String(filled));
+    const order = asked();
+    ahead.ariaValueText = describeOrder(order.ahead, 'Adelante', 'Atrás', 'Quieto');
+    side.ariaValueText = describeOrder(order.turn, 'Izquierda', 'Derecha', 'Recto');
+  };
+  /** Lo que se le pide, en metros y en radianes por segundo. */
+  const asked = (): { ahead: number; turn: number } => {
+    if (current?.orders === 'pace') return { ahead: speed.valueAsNumber, turn: 0 };
+    const [forward, right] = [ahead.valueAsNumber, side.valueAsNumber];
+    return { ahead: forward * (forward > 0 ? FORWARD : BACKWARD), turn: -right * TURN };
+  };
+  const steer = (): void => {
+    const order = asked();
+    simulation?.steer(order.ahead, order.turn);
+    showOrders();
   };
   const showDials = (): void => {
     gravityValue.textContent = describeGravity(gravity.valueAsNumber);
@@ -123,8 +231,59 @@ function start(view: RobotView, hands: Hands): void {
     notice.hidden = true;
     showRobot();
   };
-  const choose = (name: string): void => {
+  /** Le dice a la cámara qué tapan los botones. En una esquina no estorban. */
+  const clearView = (): void => {
+    const highest = school.getBoundingClientRect().top;
+    const mine = orders.getBoundingClientRect();
+    const above = !orders.hidden && mine.bottom <= highest;
+    const free = above ? mine.top : highest;
+    view.setCovered(robots.getBoundingClientRect().bottom, window.innerHeight - free);
+  };
+  window.addEventListener('resize', () => {
+    if (!school.hidden) clearView();
+  });
+
+  /** Enseña cuánto ha practicado, y deja elegirlo. */
+  const showSchool = (robot: Simulation): void => {
+    const numbers = robot.levels();
+    levels.querySelectorAll('label').forEach((label) => label.remove());
+    const known = [{ title: 'Nada', text: 'Sin practicar se mueve al azar.' }];
+    for (let i = 0; i < numbers.length; i += 3) {
+      const [practice = 0, solved = 0, exams = 0] = numbers.subarray(i, i + 3);
+      known.push({
+        title: describePractice(practice),
+        text: `Con ${describePractice(practice)} de práctica aprueba el ${Math.round((100 * solved) / exams)} %.`,
+      });
+    }
+    const pick = (level: number): void => {
+      robot.setLevel(level);
+      marks.textContent = known[level]?.text ?? '';
+    };
+    known.forEach(({ title }, level) => {
+      const option = addOption(levels, 'level', title, () => pick(level));
+      option.checked = level === known.length - 1;
+    });
+    pick(known.length - 1);
+    levels.hidden = known.length === 1;
+    school.hidden = false;
+  };
+  const choose = async (name: string): Promise<void> => {
+    const task = TASKS[name];
+    if (!task) throw new Error(`No se sabe qué es ${name}`);
+    current = task;
+    // Hasta que llegue lo aprendido sigue en pantalla el de antes: uno que no sabe nada parecería roto.
     const next = new Simulation(name);
+    let learned = true;
+    try {
+      next.teach(await fetchLessons(name));
+    } catch (error) {
+      console.error(error);
+      learned = false;
+    }
+    if (current !== task) {
+      next.free();
+      return;
+    }
     simulation?.free();
     simulation = next;
     simulation.setPowered(powered);
@@ -134,9 +293,20 @@ function start(view: RobotView, hands: Hands): void {
     clock.rate = slowed ? SLOW : 1;
     target = undefined;
     notice.hidden = true;
+    orders.hidden = task.orders === undefined;
+    pad.hidden = task.orders !== 'pad';
+    pace.hidden = task.orders !== 'pace';
+    steer();
+    showSchool(simulation);
+    if (!learned) marks.textContent = 'No ha llegado lo aprendido: va al azar.';
+    hint.textContent = task.hint;
+    hint.hidden = !panel.hidden;
+    clearTimeout(reading);
+    reading = setTimeout(() => (hint.hidden = true), READING);
+    clearView();
     view.show(simulation.shapes(), simulation.poses());
     showRobot();
-    canvas.ariaLabel = `${TITLES[name] ?? name} en 3D. Arrastra o usa las flechas para girar la vista.`;
+    canvas.ariaLabel = `${task.robot} en 3D. Arrastra o usa las flechas para girar la vista.`;
   };
   const nudge = (): void => {
     run(false);
@@ -163,18 +333,15 @@ function start(view: RobotView, hands: Hands): void {
     },
   };
 
+  const change = (name: string): void => {
+    choose(name).catch((error: unknown) => {
+      complain('Este robot no arranca. Elige otro o recarga la página.', error);
+    });
+  };
   for (const [index, name] of names.entries()) {
-    const label = document.createElement('label');
-    const option = document.createElement('input');
-    option.type = 'radio';
-    option.name = 'robot';
-    option.value = name;
+    const title = TASKS[name]?.title ?? name;
+    const option = addOption(robots, 'task', title, () => change(name));
     option.checked = index === 0;
-    option.addEventListener('change', () => choose(name));
-    const title = document.createElement('span');
-    title.textContent = TITLES[name] ?? name;
-    label.append(option, title);
-    find('robots', HTMLFieldSetElement).append(label);
   }
 
   reset.innerHTML = resetIcon;
@@ -204,6 +371,13 @@ function start(view: RobotView, hands: Hands): void {
     const place = Float64Array.from(poses.subarray(9, 12));
     simulation.shove(0, place, Float64Array.from(view.ahead()));
   });
+
+  // Empieza andando en círculos, para que haya algo que ver sin tocar nada.
+  ahead.valueAsNumber = 0.65;
+  side.valueAsNumber = -0.35;
+  speed.valueAsNumber = 0.7;
+  const stick = new Pad(pad, side, ahead, steer);
+  speed.addEventListener('input', steer);
 
   const toggle = (open: boolean): void => {
     panel.hidden = !open;
@@ -236,6 +410,8 @@ function start(view: RobotView, hands: Hands): void {
     if (event.key === ' ' && !onButton) {
       event.preventDefault();
       if (!event.repeat) run(!running);
+    } else if (!pad.hidden && !orders.hidden && stick.press(event.key)) {
+      event.preventDefault();
     } else if (event.key === '.') {
       nudge();
     } else if (event.key.toLowerCase() === 'r') {
@@ -247,10 +423,9 @@ function start(view: RobotView, hands: Hands): void {
   });
 
   const first = names[0];
-  if (first !== undefined) choose(first);
+  if (first !== undefined) change(first);
   showButtons();
   controls.hidden = false;
-  hint.hidden = false;
 
   let before = performance.now();
   const frame = (now: number): void => {

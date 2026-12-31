@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="Robots simulados en el navegador con un motor de física propio"
+      content="Robots que han aprendido solos a moverse, simulados en el navegador con un motor de física propio"
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>marionette</title>
@@ -17,15 +17,35 @@
     <header>
       <h1>marionette</h1>
       <fieldset id="robots">
-        <legend class="unseen">Robot</legend>
+        <legend class="unseen">Qué hace el robot</legend>
       </fieldset>
     </header>
 
     <main>
       <canvas id="view" tabindex="0" role="img" aria-label="Simulador de robots en 3D"></canvas>
 
-      <p id="hint" hidden>Arrastra el robot para tirar de él. Con un toque, lo empujas.</p>
+      <p id="hint" hidden></p>
       <p id="notice" role="alert" hidden></p>
+
+      <section id="orders" aria-label="Mando" hidden>
+        <div id="pad" class="pad" title="Mando (W A S D)">
+          <span class="knob"></span>
+          <input id="ahead" aria-label="Avance" type="range" min="-1" max="1" step="0.01" />
+          <input id="side" aria-label="Giro" type="range" min="-1" max="1" step="0.01" />
+        </div>
+        <label id="pace" class="dial">
+          <span>Velocidad</span>
+          <output id="speed-value" aria-live="off"></output>
+          <input id="speed" aria-label="Velocidad" type="range" min="0.4" max="1" step="0.05" />
+        </label>
+      </section>
+
+      <section id="school" aria-label="Aprendizaje" hidden>
+        <p id="marks" aria-live="polite"></p>
+        <fieldset id="levels">
+          <legend class="unseen">Tiempo de práctica</legend>
+        </fieldset>
+      </section>
 
       <section id="controls" aria-label="Simulación" hidden>
         <button

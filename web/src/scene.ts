@@ -9,6 +9,7 @@ import {
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  type Material,
   Float32BufferAttribute,
   MathUtils,
   Mesh,
@@ -37,19 +38,39 @@ interface Palette {
   body: string;
   line: string;
   shadow: number;
+  scenery: string;
 }
 
-const LIGHT: Palette = { paper: '#f1f0ea', body: '#1d1d1f', line: '#cfcec6', shadow: 0.2 };
-const DARK: Palette = { paper: '#121212', body: '#e9e8e1', line: '#4a4a47', shadow: 0.55 };
+const LIGHT: Palette = {
+  paper: '#f1f0ea',
+  body: '#1d1d1f',
+  line: '#cfcec6',
+  shadow: 0.2,
+  scenery: '#d3d1c6',
+};
+const DARK: Palette = {
+  paper: '#121212',
+  body: '#e9e8e1',
+  line: '#4a4a47',
+  shadow: 0.55,
+  scenery: '#3d3d3a',
+};
 const LIME = '#c5f135';
 const PINK = '#ff4f9a';
 
 /** Cuántos números trae cada forma y cada pose desde el motor. */
-const SHAPE = 4;
+const SHAPE = 5;
 const POSE = 12;
+/** De qué hace cada forma, como lo dice el motor. El cuerpo es el cero. */
+const JOINT = 1;
+const THING = 2;
+const SCENERY = 3;
+const TARGET = 4;
+/** Cuántas veces su tamaño mide la bola para el dedo: la de verdad es demasiado pequeña. */
+const EASY = 2.2;
 
 /** Lo que tarda la cámara en acercarse a donde se ha ido el robot, en segundos. */
-const FOLLOW = 0.35;
+const FOLLOW = 0.18;
 /** Metros que se dejan pasar: seguir cada temblor marea. */
 const SLACK = 0.002;
 const CELL = 0.1;
@@ -64,9 +85,13 @@ export class RobotView {
   private readonly sun = new DirectionalLight('#ffffff', 2.6);
   private readonly body = new MeshStandardMaterial({ roughness: 0.62 });
   private readonly joint = new MeshStandardMaterial({ color: LIME, roughness: 0.55 });
+  private readonly thing = new MeshStandardMaterial({ color: PINK, roughness: 0.6 });
+  private readonly scenery = new MeshStandardMaterial({ roughness: 0.8 });
+  private readonly target = new MeshBasicMaterial({ color: PINK });
   private readonly shade = new ShadowMaterial();
   private readonly lines = new LineBasicMaterial({ transparent: true, vertexColors: true });
   private readonly theme = window.matchMedia('(prefers-color-scheme: dark)');
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly canvas: HTMLCanvasElement;
   private readonly arrows = new Arrows(PINK);
   private readonly hand: Hand;
@@ -80,6 +105,10 @@ export class RobotView {
   /** Dónde está el robot y hasta dónde lo ha seguido la cámara, sobre el suelo. */
   private readonly place = new Vector3();
   private readonly followed = new Vector3();
+  /** Lo que se puede tocar, con el número de su forma en `userData`. */
+  private touchable: Mesh[] = [];
+  /** Píxeles que tapan los botones por arriba y por abajo. */
+  private covered = { top: 0, bottom: 0 };
   private stale = true;
 
   constructor(canvas: HTMLCanvasElement, grip: Grip) {
@@ -93,7 +122,7 @@ export class RobotView {
     this.hand = new Hand(
       canvas,
       this.camera,
-      () => this.robot.children as Mesh[],
+      () => this.touchable,
       grip,
       (free) => (this.controls.enabled = free),
     );
@@ -132,24 +161,52 @@ export class RobotView {
     this.resize();
   }
 
+  /** Deja al robot en medio de lo que no tapan los botones. */
+  setCovered(top: number, bottom: number): void {
+    this.covered = { top, bottom };
+    this.resize();
+  }
+
   /** Cambia de robot y lo encuadra. */
   show(shapes: Float32Array, poses: Float32Array): void {
     for (const child of this.robot.children) {
       if (child instanceof Mesh) (child.geometry as BufferGeometry).dispose();
     }
     this.robot.clear();
+    this.touchable = [];
     this.hand.drop();
     for (let i = 0; i < shapes.length; i += SHAPE) {
-      const [kind = 0, a = 0, b = 0, c = 0] = shapes.subarray(i, i + SHAPE);
-      const mesh = new Mesh(geometry(kind, a, b, c), kind === 3 ? this.joint : this.body);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      const [kind = 0, a = 0, b = 0, c = 0, role = 0] = shapes.subarray(i, i + SHAPE);
+      const mesh = new Mesh(geometry(kind, a, b, c), this.materialOf(role));
+      mesh.castShadow = role !== TARGET;
+      mesh.receiveShadow = role !== TARGET;
       mesh.matrixAutoUpdate = false;
       this.robot.add(mesh);
+      if (role === SCENERY) continue;
+      const touched = role === TARGET ? new Mesh(new SphereGeometry(EASY * a, 12, 8)) : mesh;
+      touched.userData.piece = i / SHAPE;
+      // La de tocar no se pinta: solo comparte el sitio con la que se ve.
+      touched.matrixWorld = mesh.matrixWorld;
+      this.touchable.push(touched);
     }
     this.move(poses);
     this.followed.copy(this.place);
     this.frame();
+  }
+
+  private materialOf(role: number): Material {
+    switch (role) {
+      case JOINT:
+        return this.joint;
+      case THING:
+        return this.thing;
+      case SCENERY:
+        return this.scenery;
+      case TARGET:
+        return this.target;
+      default:
+        return this.body;
+    }
   }
 
   /** Coloca cada forma donde está ahora. */
@@ -243,8 +300,9 @@ export class RobotView {
   private follow(elapsed: number): void {
     const away = this.place.clone().sub(this.followed);
     // Con el robot en la mano, mover la cámara movería también la mano.
-    if (this.hand.busy || away.length() < SLACK) return;
-    away.multiplyScalar(1 - Math.exp(-elapsed / FOLLOW));
+    if (this.hand.busy || away.length() <= (this.calm.matches ? 0 : SLACK)) return;
+    // Quien ha pedido menos movimiento no quiere una cámara que llega tarde.
+    if (!this.calm.matches) away.multiplyScalar(1 - Math.exp(-elapsed / FOLLOW));
     this.followed.add(away);
     this.controls.target.add(away);
     this.camera.position.add(away);
@@ -269,9 +327,9 @@ export class RobotView {
     const box = new Box3().setFromObject(this.robot);
     box.min.z = 0;
     const { center, radius } = box.getBoundingSphere(new Sphere());
-    // En un móvil de pie, lo que aprieta es el ancho.
+    // En un móvil de pie aprieta el ancho; en uno tumbado, lo que dejan libre los botones.
     const half = Math.atan(
-      Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(this.camera.aspect, 1),
+      Math.tan((this.camera.fov * Math.PI) / 360) * Math.min(this.camera.aspect, this.clear()),
     );
     const distance = (1.3 * radius) / Math.sin(half);
     this.controls.target.copy(center);
@@ -284,13 +342,20 @@ export class RobotView {
     this.invalidate();
   }
 
+  /** Qué parte del alto queda libre. */
+  private clear(): number {
+    const { top, bottom } = this.covered;
+    return Math.max(0.2, 1 - (top + bottom) / Math.max(1, this.canvas.clientHeight));
+  }
+
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     if (width === 0 || height === 0) return;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const { top, bottom } = this.covered;
+    this.camera.setViewOffset(width, height, 0, (bottom - top) / 2, width, height);
     this.invalidate();
   }
 
@@ -299,6 +364,7 @@ export class RobotView {
     this.scene.background = new Color(palette.paper);
     this.body.color.set(palette.body);
     this.lines.color.set(palette.line);
+    this.scenery.color.set(palette.scenery);
     this.string.material.color.set(palette.body);
     this.shade.opacity = palette.shadow;
     this.invalidate();
