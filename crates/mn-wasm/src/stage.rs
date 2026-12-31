@@ -29,7 +29,7 @@ const PROUD: u32 = 40;
 /// Las que lo intenta antes de dejarlo: diez segundos.
 const PATIENCE: u32 = 500;
 /// Metros de la bola que marca un sitio.
-const MARKER: f64 = 0.014;
+const MARKER: f64 = 0.018;
 
 /// Lo que sabe hacer cada robot.
 pub const TASKS: [&str; 4] = ["walk", "hop", "reach", "pick"];
