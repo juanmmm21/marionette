@@ -112,6 +112,23 @@ impl Robot {
         &self.state
     }
 
+    /// Dónde está un eslabón en el mundo, en la postura de ahora.
+    ///
+    /// # Panics
+    ///
+    /// Si `link` es de un robot con más eslabones que este.
+    #[must_use]
+    pub fn link_pose(&self, link: LinkId) -> Transform {
+        let links = self.model().links();
+        let mut pose = Transform::IDENTITY;
+        let mut current = link.index();
+        while let Some(joint) = &links[current].joint {
+            pose = joint.pose(joint.coordinate.map_or(0.0, |c| self.state.positions[c])) * pose;
+            current = joint.parent.index();
+        }
+        self.dynamics.base_pose(&self.state) * pose
+    }
+
     /// Para colocar el robot a mano. Lo que no valga sale como error en el paso siguiente.
     pub const fn state_mut(&mut self) -> &mut State {
         &mut self.state

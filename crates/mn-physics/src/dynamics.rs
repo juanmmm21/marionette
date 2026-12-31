@@ -426,7 +426,7 @@ impl Dynamics {
         self.base_pose(state).rotation.inverse_mul(loads.gravity)
     }
 
-    fn base_pose(&self, state: &State) -> Transform {
+    pub(crate) fn base_pose(&self, state: &State) -> Transform {
         match (state.base, self.model.base()) {
             (Some(base), _) => base.pose(),
             (None, Base::Fixed(pose)) => pose,
