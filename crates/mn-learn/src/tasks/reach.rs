@@ -3,11 +3,10 @@ use mn_model::{Base, LinkId};
 use mn_physics::{Robot, WorldError};
 
 use super::actor::{Actor, Variety};
+use super::exhibit::{Exhibit, TIMESTEP, play};
 use super::{TaskError, clip};
 use crate::{Audit, End, Environment, Outcome, Random};
 
-const TIMESTEP: f64 = 0.002;
-const STEPS_PER_ACTION: u32 = 10;
 /// Cuatro segundos.
 const EPISODE: u32 = 200;
 /// Lo que tiene que aguantar en el sitio al final: un segundo.
@@ -20,6 +19,11 @@ const JOINTS: usize = 4;
 const SHIFT: f64 = 0.06;
 /// Entre los dedos, en el marco de la palma.
 const TOOL: Vec3 = Vec3::new(0.0, 0.0, 0.08);
+/// Dónde está el hombro y lo más lejos de él que se puede pedir, un poco antes de estirarse del todo.
+const SHOULDER: Vec3 = Vec3::new(0.0, 0.0, 0.12);
+const REACH: f64 = 0.4;
+/// Lo más cerca de la mesa que se puede pedir.
+const LOWEST: f64 = 0.07;
 /// Los dedos, un poco abiertos.
 const GRIP: f64 = 0.01;
 
@@ -34,6 +38,8 @@ pub struct Reach {
     /// Un kilo de carga entre los dedos.
     load: RigidInertia,
     target: Vec3,
+    /// Lo que cambian las órdenes de la última acción, al cuadrado.
+    abrupt: f64,
     steps: u32,
     /// Pasos seguidos que lleva en el sitio.
     held: u32,
@@ -57,6 +63,7 @@ impl Reach {
             target: Vec3::ZERO,
             steps: 0,
             held: 0,
+            abrupt: 0.0,
         })
     }
 
@@ -90,7 +97,7 @@ impl Reach {
         points.iter().all(|point| {
             let beside = point.x.hypot(point.y) > 0.15;
             // La palma mide nueve centímetros de ancho.
-            point.z > 0.07 && (beside || point.z > 0.25)
+            point.z > LOWEST && (beside || point.z > 0.25)
         })
     }
 
@@ -169,16 +176,32 @@ impl Environment for Reach {
     fn step(
         &mut self,
         action: &[f32],
-        _: &mut Random,
+        random: &mut Random,
         observation: &mut [f32],
     ) -> Result<Outcome, WorldError> {
-        let mut abrupt = 0.0;
+        play(self, action, random, observation)
+    }
+}
+
+impl Exhibit for Reach {
+    fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
+    fn actor_mut(&mut self) -> &mut Actor {
+        &mut self.actor
+    }
+
+    fn begin(&mut self, action: &[f32]) {
+        self.abrupt = 0.0;
         for (motor, &action) in action.iter().enumerate() {
             let action = clip(action);
-            abrupt += action * action;
+            self.abrupt += action * action;
             self.actor.shift(motor, SHIFT * action);
         }
-        self.actor.advance(STEPS_PER_ACTION)?;
+    }
+
+    fn finish(&mut self, _: &mut Random, observation: &mut [f32]) -> Outcome {
         self.steps += 1;
         self.look(observation);
         let away = (self.target - self.tool()).norm();
@@ -186,9 +209,42 @@ impl Environment for Reach {
         // Uno en el sitio y quieto. De lejos manda la primera parte; de cerca, la segunda.
         let near = 1.0 - 0.5 * (away / 0.2).tanh() - 0.5 * (away / 0.02).tanh();
         let touching = if self.actor.touches() { 0.5 } else { 0.0 };
-        Ok(Outcome {
-            reward: (near - 0.02 * abrupt - touching) as f32,
+        Outcome {
+            reward: (near - 0.02 * self.abrupt - touching) as f32,
             end: (self.steps >= EPISODE).then_some(End::TimeUp),
-        })
+        }
+    }
+
+    fn see(&self, observation: &mut [f32]) {
+        self.look(observation);
+    }
+
+    fn linger(&mut self) {
+        self.steps = 0;
+    }
+
+    fn another(&mut self, random: &mut Random) -> Result<(), WorldError> {
+        // Para sacar un sitio al que llegue hay que poner el brazo allí un momento.
+        let was: [f64; JOINTS] = std::array::from_fn(|motor| self.actor.joint(motor).0);
+        let aimed: [f64; JOINTS] = std::array::from_fn(|motor| self.actor.motors[motor].target);
+        self.pose(random);
+        (self.target, self.held) = (self.tool(), 0);
+        for motor in 0..JOINTS {
+            self.actor.place(motor, was[motor]);
+            self.actor.aim(motor, aimed[motor]);
+        }
+        Ok(())
+    }
+
+    fn target(&self) -> Option<Vec3> {
+        Some(self.target)
+    }
+
+    fn set_target(&mut self, target: Vec3) {
+        // Desde el hombro, y sin que la palma toque la mesa.
+        let away = target - SHOULDER;
+        let closer = SHOULDER + away * (REACH / away.norm().max(REACH));
+        self.target = Vec3::new(closer.x, closer.y, closer.z.max(LOWEST));
+        self.held = 0;
     }
 }

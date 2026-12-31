@@ -5,11 +5,10 @@ use mn_model::{Base, Collider, LinkId, LinkSpec, Model, ModelSpec, Shape};
 use mn_physics::{FloatingBase, Robot, RobotId, Side, WorldError};
 
 use super::actor::{Actor, Variety};
+use super::exhibit::{Exhibit, TIMESTEP, play};
 use super::{TaskError, clip};
 use crate::{Audit, End, Environment, Outcome, Random};
 
-const TIMESTEP: f64 = 0.002;
-const STEPS_PER_ACTION: u32 = 10;
 /// Ocho segundos.
 const EPISODE: u32 = 400;
 /// Lo que tiene que quedarse en su sitio al final: medio segundo.
@@ -56,6 +55,8 @@ pub struct Pick {
     cube: RobotId,
     /// Un cubo de un kilo.
     unit: RigidInertia,
+    /// Lo que cambian las órdenes de la última acción, al cuadrado.
+    abrupt: f64,
     steps: u32,
     /// Pasos seguidos que lleva el cubo en su sitio y suelto.
     held: u32,
@@ -115,6 +116,7 @@ impl Pick {
             unit,
             steps: 0,
             held: 0,
+            abrupt: 0.0,
         })
     }
 
@@ -360,13 +362,27 @@ impl Environment for Pick {
     fn step(
         &mut self,
         action: &[f32],
-        _: &mut Random,
+        random: &mut Random,
         observation: &mut [f32],
     ) -> Result<Outcome, WorldError> {
-        let mut abrupt = 0.0;
+        play(self, action, random, observation)
+    }
+}
+
+impl Exhibit for Pick {
+    fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
+    fn actor_mut(&mut self) -> &mut Actor {
+        &mut self.actor
+    }
+
+    fn begin(&mut self, action: &[f32]) {
+        self.abrupt = 0.0;
         for (motor, &action) in action[..JOINTS].iter().enumerate() {
             let action = clip(action);
-            abrupt += action * action;
+            self.abrupt += action * action;
             self.actor.shift(motor, SHIFT * action);
         }
         // Los dos dedos a la vez: uno abierto del todo, menos uno cerrado.
@@ -374,15 +390,32 @@ impl Environment for Pick {
         for finger in JOINTS..self.actor.motors.len() {
             self.actor.aim(finger, opening);
         }
-        self.actor.advance(STEPS_PER_ACTION)?;
+    }
+
+    fn finish(&mut self, _: &mut Random, observation: &mut [f32]) -> Outcome {
         self.steps += 1;
         self.look(observation);
         let scene = self.scene();
         let done = scene.placed && !scene.touched;
         self.held = if done { self.held + 1 } else { 0 };
-        Ok(Outcome {
-            reward: Self::reward(scene, abrupt) as f32,
+        Outcome {
+            reward: Self::reward(scene, self.abrupt) as f32,
             end: (self.steps >= EPISODE).then_some(End::TimeUp),
-        })
+        }
+    }
+
+    fn see(&self, observation: &mut [f32]) {
+        self.look(observation);
+    }
+
+    fn linger(&mut self) {
+        self.steps = 0;
+    }
+
+    fn another(&mut self, random: &mut Random) -> Result<(), WorldError> {
+        self.held = 0;
+        let place = Self::on_the_table(random);
+        self.put_cube(place, random.between(0.0, PI));
+        Ok(())
     }
 }

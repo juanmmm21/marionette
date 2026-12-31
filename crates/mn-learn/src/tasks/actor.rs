@@ -12,19 +12,34 @@ const FRICTION: f64 = 0.8;
 
 /// Un robot de `robots/` en su mundo, con sus motores y lo que pone su fichero.
 #[derive(Debug, Clone)]
-pub(super) struct Actor {
-    pub world: World,
+pub struct Actor {
+    pub(super) world: World,
     robot: RobotId,
     floor: PlaneId,
     /// Las cosas sueltas que hay con él.
     props: Vec<RobotId>,
-    pub motors: Vec<Muscle>,
+    pub(super) motors: Vec<Muscle>,
     /// Newtons que empujan a la base, en los ejes del mundo.
     push: Vec3,
+    /// Lo que le hace alguien de fuera.
+    hit: Option<Hit>,
+    /// Si a los motores les llega corriente.
+    powered: bool,
     /// Las masas del fichero, por eslabón.
     inertias: Vec<(LinkId, RigidInertia)>,
     /// Lo que va viendo el vigilante, si está puesto (ADR 0020).
     watch: Option<Watch>,
+}
+
+/// Una fuerza sobre un punto de un eslabón.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit {
+    pub robot: RobotId,
+    pub link: LinkId,
+    /// En el marco del eslabón, para que siga dando en el mismo sitio.
+    pub point: Vec3,
+    /// En los ejes del mundo.
+    pub force: Vec3,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -108,7 +123,7 @@ impl Variety {
 
 impl Actor {
     /// Monta un robot sobre un suelo.
-    pub fn new(urdf: &str, base: Base, timestep: f64) -> Result<Self, TaskError> {
+    pub(super) fn new(urdf: &str, base: Base, timestep: f64) -> Result<Self, TaskError> {
         let urdf = read_urdf(
             urdf,
             UrdfOptions {
@@ -145,27 +160,69 @@ impl Actor {
             motors,
             inertias,
             push: Vec3::ZERO,
+            hit: None,
+            powered: true,
             watch: None,
             world,
         })
     }
 
+    #[must_use]
+    pub const fn world(&self) -> &World {
+        &self.world
+    }
+
+    /// El mundo entero, para quien lo enseña. Al entrenar no lo toca nadie.
+    pub const fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
+    /// El robot y, detrás, las cosas sueltas que hay con él.
+    pub fn everyone(&self) -> impl Iterator<Item = RobotId> + '_ {
+        std::iter::once(self.robot).chain(self.props.iter().copied())
+    }
+
+    /// Los eslabones que mueve cada motor.
+    pub fn driven(&self) -> impl Iterator<Item = LinkId> + '_ {
+        self.motors.iter().map(|muscle| muscle.link)
+    }
+
+    /// Lo que empuja alguien de fuera hasta que lo cambie. El vigilante no lo cuenta.
+    pub const fn set_hit(&mut self, hit: Option<Hit>) {
+        self.hit = hit;
+    }
+
+    /// Enciende o apaga todos los motores.
+    pub const fn set_powered(&mut self, powered: bool) {
+        self.powered = powered;
+    }
+
+    /// Lo que agarra el suelo.
+    ///
+    /// # Errors
+    ///
+    /// Si es negativo o no es finito.
+    pub fn set_floor(&mut self, friction: f64) -> Result<(), WorldError> {
+        self.world.set_plane_friction(self.floor, friction)
+    }
+
+    #[must_use]
     pub fn robot(&self) -> &Robot {
         self.world.robot(self.robot)
     }
 
-    pub fn robot_mut(&mut self) -> &mut Robot {
+    pub(super) fn robot_mut(&mut self) -> &mut Robot {
         self.world.robot_mut(self.robot)
     }
 
-    pub fn link(&self, name: &str) -> Result<LinkId, TaskError> {
+    pub(super) fn link(&self, name: &str) -> Result<LinkId, TaskError> {
         let found = self.robot().model().find_link(name);
         found.ok_or_else(|| TaskError::NoSuchLink(name.to_owned()))
     }
 
     /// Lo deja quieto y con todo a cero, y lo convierte en otro robot parecido. `load` va pegado a un
     /// eslabón y su peso, hasta el máximo, sale al azar.
-    pub fn restart(
+    pub(super) fn restart(
         &mut self,
         variety: Variety,
         load: Option<(LinkId, RigidInertia)>,
@@ -173,6 +230,7 @@ impl Actor {
     ) -> Result<(), WorldError> {
         self.world.reset();
         self.push = Vec3::ZERO;
+        self.hit = None;
         if self.watch.is_some() {
             self.watch = Some(Watch::default());
         }
@@ -210,7 +268,7 @@ impl Actor {
     }
 
     /// El sitio en el estado de una articulación que se mueve.
-    pub fn coordinate(&self, joint: &str) -> Result<usize, TaskError> {
+    pub(super) fn coordinate(&self, joint: &str) -> Result<usize, TaskError> {
         let model = self.robot().model();
         let link = model.find_joint(joint);
         let joint_spec = link.and_then(|link| model.links()[link.index()].joint.as_ref());
@@ -219,39 +277,40 @@ impl Actor {
     }
 
     /// Cambia lo que agarra el suelo, en veces lo de costumbre.
-    pub fn set_grip(&mut self, factor: f64) -> Result<(), WorldError> {
+    pub(super) fn set_grip(&mut self, factor: f64) -> Result<(), WorldError> {
         self.world.set_plane_friction(self.floor, FRICTION * factor)
     }
 
     /// Empuja la base, si va suelta, hasta que se cambie. En newtons y en los ejes del mundo.
-    pub fn push(&mut self, force: Vec3) {
+    pub(super) fn push(&mut self, force: Vec3) {
         self.push = force;
     }
 
     /// Añade al mundo algo suelto.
-    pub fn add_prop(&mut self, model: Model) -> RobotId {
+    pub(super) fn add_prop(&mut self, model: Model) -> RobotId {
         let id = self.world.add_robot(model);
         self.props.push(id);
         id
     }
 
     /// Lo que pesa ahora el robot entero.
+    #[must_use]
     pub fn mass(&self) -> f64 {
         let links = self.robot().model().links();
         links.iter().map(|link| link.inertia.mass()).sum()
     }
 
     /// Pone o quita al vigilante.
-    pub fn watch(&mut self, on: bool) {
+    pub(super) fn watch(&mut self, on: bool) {
         self.watch = on.then(Watch::default);
     }
 
-    pub fn audit(&self) -> Option<Audit> {
+    pub(super) fn audit(&self) -> Option<Audit> {
         self.watch.map(|watch| watch.audit)
     }
 
     /// Coloca una articulación y le pide a su motor que se quede ahí.
-    pub fn place(&mut self, motor: usize, position: f64) {
+    pub(super) fn place(&mut self, motor: usize, position: f64) {
         let muscle = &mut self.motors[motor];
         muscle.target = position;
         let coordinate = muscle.coordinate;
@@ -259,29 +318,45 @@ impl Actor {
     }
 
     /// Mueve lo que se le pide a un motor, sin salirse de su recorrido.
-    pub fn shift(&mut self, motor: usize, by: f64) {
+    pub(super) fn shift(&mut self, motor: usize, by: f64) {
         self.aim(motor, self.motors[motor].target + by);
     }
 
     /// Le pide a un motor que vaya a un sitio, o a su tope si no llega.
-    pub fn aim(&mut self, motor: usize, target: f64) {
+    pub(super) fn aim(&mut self, motor: usize, target: f64) {
         let muscle = &mut self.motors[motor];
         muscle.target = target.clamp(muscle.range.0, muscle.range.1);
     }
 
-    /// Da las órdenes y deja pasar unos cuantos pasos de física.
-    pub fn advance(&mut self, steps: u32) -> Result<(), WorldError> {
+    /// Da las órdenes a los motores. Valen hasta las siguientes.
+    ///
+    /// # Errors
+    ///
+    /// Si alguna no es un número.
+    pub fn command(&mut self) -> Result<(), WorldError> {
         let robot = self.world.robot_mut(self.robot);
         for muscle in &self.motors {
-            robot.command(muscle.link, Command::Position(muscle.target))?;
+            let command = if self.powered {
+                Command::Position(muscle.target)
+            } else {
+                Command::Off
+            };
+            robot.command(muscle.link, command)?;
         }
+        Ok(())
+    }
+
+    /// Da las órdenes y deja pasar unos cuantos pasos de física.
+    pub(super) fn advance(&mut self, steps: u32) -> Result<(), WorldError> {
+        self.command()?;
         for _ in 0..steps {
             self.step()?;
         }
         Ok(())
     }
 
-    fn step(&mut self) -> Result<(), WorldError> {
+    /// Pone en cada eslabón lo que empuja desde fuera.
+    fn press(&mut self) {
         let push = self.push;
         let robot = self.robot_mut();
         if let Some(base) = robot.state().base {
@@ -289,6 +364,29 @@ impl Actor {
             let force = base.orientation.to_rotation().inverse_mul(push);
             robot.external_mut()[LinkId::BASE.index()] = ForceVec::at_point(force, Vec3::ZERO);
         }
+        let Some(hit) = self.hit else { return };
+        let robot = self.world.robot_mut(hit.robot);
+        let force = robot.link_pose(hit.link).rotation.inverse_mul(hit.force);
+        let place = &mut robot.external_mut()[hit.link.index()];
+        *place += ForceVec::at_point(force, hit.point);
+    }
+
+    /// Un paso de física.
+    ///
+    /// # Errors
+    ///
+    /// Si algo deja de tener sentido.
+    pub fn step(&mut self) -> Result<(), WorldError> {
+        self.press();
+        let stepped = self.step_watched();
+        if let Some(hit) = self.hit {
+            // La base se escribe en cada paso; los demás eslabones, solo aquí.
+            self.world.robot_mut(hit.robot).external_mut()[hit.link.index()] = ForceVec::ZERO;
+        }
+        stepped
+    }
+
+    fn step_watched(&mut self) -> Result<(), WorldError> {
         let Some(mut watch) = self.watch else {
             return self.world.step();
         };
@@ -351,14 +449,14 @@ impl Actor {
     }
 
     /// Posición y velocidad de la articulación de un motor.
-    pub fn joint(&self, motor: usize) -> (f64, f64) {
+    pub(super) fn joint(&self, motor: usize) -> (f64, f64) {
         let state = self.robot().state();
         let coordinate = self.motors[motor].coordinate;
         (state.positions[coordinate], state.velocities[coordinate])
     }
 
     /// Los eslabones que se apoyan en algo que no se mueve, uno por punto de apoyo.
-    pub fn footholds(&self) -> impl Iterator<Item = LinkId> + '_ {
+    pub(super) fn footholds(&self) -> impl Iterator<Item = LinkId> + '_ {
         let pressing = self.world.contacts().filter(|c| c.force != Vec3::ZERO);
         pressing.filter_map(|contact| match contact.sides {
             [Side::Link { link, .. }, Side::Scenery] | [Side::Scenery, Side::Link { link, .. }] => {
@@ -369,7 +467,7 @@ impl Actor {
     }
 
     /// Si el robot está tocando algo, o a sí mismo.
-    pub fn touches(&self) -> bool {
+    pub(super) fn touches(&self) -> bool {
         // Los que solo están cerca salen con fuerza cero.
         self.world.contacts().any(|c| c.force != Vec3::ZERO)
     }

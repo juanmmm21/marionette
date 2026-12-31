@@ -234,6 +234,12 @@ impl World {
         Ok(())
     }
 
+    /// Lo que no se mueve, en el orden en que se puso. Los planos no están.
+    pub fn obstacles(&self) -> impl Iterator<Item = Collider> + '_ {
+        let scenery = self.solids.iter().filter(|s| s.side == Side::Scenery);
+        scenery.map(|solid| solid.collider)
+    }
+
     /// # Panics
     ///
     /// Si el robot es de otro mundo con más robots.

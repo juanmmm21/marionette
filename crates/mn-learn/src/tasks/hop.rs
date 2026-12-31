@@ -5,12 +5,10 @@ use mn_model::{Base, LinkId};
 use mn_physics::{Robot, WorldError};
 
 use super::actor::{Actor, Variety};
+use super::exhibit::{Exhibit, SECONDS_PER_ACTION, TIMESTEP, play};
 use super::{TaskError, clip};
 use crate::{Audit, End, Environment, Outcome, Random};
 
-const TIMESTEP: f64 = 0.002;
-const STEPS_PER_ACTION: u32 = 10;
-const SECONDS_PER_ACTION: f64 = TIMESTEP * STEPS_PER_ACTION as f64;
 /// Diez segundos.
 const EPISODE: u32 = 500;
 /// Cinco segundos: en ellos se mide la velocidad con la que se juzga.
@@ -44,6 +42,8 @@ pub struct Hop {
     steps: u32,
     /// Lo que pidió la última acción.
     last: [f64; 3],
+    /// Lo que cambian las órdenes de la última acción, al cuadrado.
+    abrupt: f64,
     /// Dónde estaba al acabar cada uno de los últimos pasos de control.
     trail: VecDeque<f64>,
 }
@@ -71,6 +71,7 @@ impl Hop {
             speed: 0.0,
             steps: 0,
             last: [0.0; 3],
+            abrupt: 0.0,
             trail: VecDeque::with_capacity(JUDGED + 1),
         })
     }
@@ -188,17 +189,33 @@ impl Environment for Hop {
     fn step(
         &mut self,
         action: &[f32],
-        _: &mut Random,
+        random: &mut Random,
         observation: &mut [f32],
     ) -> Result<Outcome, WorldError> {
-        let mut abrupt = 0.0;
+        play(self, action, random, observation)
+    }
+}
+
+impl Exhibit for Hop {
+    fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
+    fn actor_mut(&mut self) -> &mut Actor {
+        &mut self.actor
+    }
+
+    fn begin(&mut self, action: &[f32]) {
+        self.abrupt = 0.0;
         for (motor, &action) in action.iter().enumerate() {
             let action = clip(action);
-            abrupt += (action - self.last[motor]).powi(2);
+            self.abrupt += (action - self.last[motor]).powi(2);
             self.last[motor] = action;
             self.actor.aim(motor, REST[motor] + SWING[motor] * action);
         }
-        self.actor.advance(STEPS_PER_ACTION)?;
+    }
+
+    fn finish(&mut self, _: &mut Random, observation: &mut [f32]) -> Outcome {
         self.steps += 1;
         let before = self.trail.back().copied().unwrap_or_default();
         if self.trail.len() > JUDGED {
@@ -211,7 +228,8 @@ impl Environment for Hop {
         let off = (speed - self.speed) / 0.3;
         let tilt = self.robot().state().positions[self.body[2]];
         // Uno a la velocidad pedida y derecho.
-        let reward = 0.8 * (-off * off).exp() + 0.2 * (1.0 - (tilt / TILT).powi(2)) - 0.02 * abrupt;
+        let reward =
+            0.8 * (-off * off).exp() + 0.2 * (1.0 - (tilt / TILT).powi(2)) - 0.02 * self.abrupt;
         let fallen = tilt.abs() > TILT || self.actor.footholds().any(|link| link != self.foot);
         let end = if fallen {
             Some(End::Failed)
@@ -220,9 +238,21 @@ impl Environment for Hop {
         } else {
             None
         };
-        Ok(Outcome {
+        Outcome {
             reward: reward as f32,
             end,
-        })
+        }
+    }
+
+    fn see(&self, observation: &mut [f32]) {
+        self.look(observation);
+    }
+
+    fn linger(&mut self) {
+        self.steps = 0;
+    }
+
+    fn steer(&mut self, ahead: f64, _: f64) {
+        self.speed = ahead.clamp(SPEEDS.0, SPEEDS.1);
     }
 }

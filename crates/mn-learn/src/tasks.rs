@@ -2,14 +2,16 @@
 
 mod actor;
 mod cart_pole;
+mod exhibit;
 mod hop;
 mod pendulum;
 mod pick;
 mod reach;
 mod walk;
 
-pub use actor::Variety;
+pub use actor::{Actor, Hit, Variety};
 pub use cart_pole::CartPole;
+pub use exhibit::{Exhibit, SECONDS_PER_ACTION, STEPS_PER_ACTION, TIMESTEP};
 pub use hop::Hop;
 pub use pendulum::Pendulum;
 pub use pick::{Pick, Start};

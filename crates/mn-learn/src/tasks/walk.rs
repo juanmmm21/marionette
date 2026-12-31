@@ -5,12 +5,10 @@ use mn_model::{Base, LinkId};
 use mn_physics::{FloatingBase, Robot, WorldError};
 
 use super::actor::{Actor, Variety};
+use super::exhibit::{Exhibit, SECONDS_PER_ACTION, TIMESTEP, play};
 use super::{TaskError, clip};
 use crate::{Audit, End, Environment, Outcome, Random};
 
-const TIMESTEP: f64 = 0.002;
-const STEPS_PER_ACTION: u32 = 10;
-const SECONDS_PER_ACTION: f64 = TIMESTEP * STEPS_PER_ACTION as f64;
 /// Diez segundos.
 const EPISODE: u32 = 500;
 /// Cuándo cambia la orden.
@@ -109,6 +107,8 @@ pub struct Walk {
     pushes: [Push; 2],
     steps: u32,
     last: [f64; MOTORS],
+    /// Lo que cambian las órdenes de la última acción, al cuadrado.
+    abrupt: f64,
     /// Segundos que lleva cada pie en el aire, y dónde estaba.
     air: [f64; LEGS],
     places: [Vec3; LEGS],
@@ -156,6 +156,7 @@ impl Walk {
             air: [0.0; LEGS],
             places: [Vec3::ZERO; LEGS],
             done: Order::default(),
+            abrupt: 0.0,
         })
     }
 
@@ -336,10 +337,24 @@ impl Environment for Walk {
         random: &mut Random,
         observation: &mut [f32],
     ) -> Result<Outcome, WorldError> {
-        let mut abrupt = 0.0;
+        play(self, action, random, observation)
+    }
+}
+
+impl Exhibit for Walk {
+    fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
+    fn actor_mut(&mut self) -> &mut Actor {
+        &mut self.actor
+    }
+
+    fn begin(&mut self, action: &[f32]) {
+        self.abrupt = 0.0;
         for (motor, &action) in action.iter().enumerate() {
             let action = clip(action);
-            abrupt += (action - self.last[motor]).powi(2);
+            self.abrupt += (action - self.last[motor]).powi(2);
             self.last[motor] = action;
             let aim = REST[motor % 3] + SWING[motor % 3] * action;
             self.actor.aim(motor, aim);
@@ -351,10 +366,12 @@ impl Environment for Walk {
             .find(|push| (push.start..push.start + PUSH_LENGTH).contains(&now));
         self.actor
             .push(pushing.map_or(Vec3::ZERO, |push| push.force));
-        self.actor.advance(STEPS_PER_ACTION)?;
+    }
+
+    fn finish(&mut self, random: &mut Random, observation: &mut [f32]) -> Outcome {
         self.steps += 1;
 
-        let reward = (self.earned() - 0.02 * abrupt).max(0.0);
+        let reward = (self.earned() - 0.02 * self.abrupt).max(0.0);
         if self.steps > JUDGED {
             let doing = self.doing();
             self.done.forward += doing.forward;
@@ -374,9 +391,27 @@ impl Environment for Walk {
         } else {
             None
         };
-        Ok(Outcome {
+        Outcome {
             reward: reward as f32,
             end,
-        })
+        }
+    }
+
+    fn see(&self, observation: &mut [f32]) {
+        self.look(observation);
+    }
+
+    fn linger(&mut self) {
+        // La orden cambia, los empujones llegan y las cuentas se hacen según los pasos que lleve.
+        (self.steps, self.done) = (0, Order::default());
+        self.pushes = [Push::default(); 2];
+    }
+
+    fn steer(&mut self, ahead: f64, turn: f64) {
+        self.order = Order {
+            forward: ahead.clamp(Order::LOWEST.forward, Order::HIGHEST.forward),
+            sideways: 0.0,
+            turn: turn.clamp(Order::LOWEST.turn, Order::HIGHEST.turn),
+        };
     }
 }
