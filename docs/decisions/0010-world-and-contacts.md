@@ -41,5 +41,9 @@ velocity impulses with Coulomb friction solved by projected Gauss-Seidel.
 - A step that fails names the robot, the link and the step, and no robot moves.
 - Memory grows with the square of the number of shapes. That suits a few dozen, not thousands.
 - Objects placed overlapping come apart in one step without speed, however large the jump.
-- A tall stack does not finish solving at first. Ten boxes, at 100 sweeps and steps of a millisecond, shift
-  by hundredths of a millimetre before they settle. Starting from the previous step makes it cheap afterwards.
+- A tall stack does not finish solving. Ten boxes, at 100 sweeps and steps of a millisecond, tremble and shift by up
+  to 0.3 mm. At 400 sweeps they settle within a hundredth or two of a millimetre, and at 1600 within half a
+  thousandth. A perfectly aligned stack looks better than it is: its symmetry hides the error, and a different version
+  of the floating point functions is enough to lose it.
+- Results repeat exactly on the same machine. On another one, sines and square roots of sums may differ in the last
+  digit, and long simulations with contacts drift apart.
