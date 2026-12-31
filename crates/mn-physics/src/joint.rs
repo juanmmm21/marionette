@@ -1,4 +1,4 @@
-use crate::SimulationError;
+use crate::WorldError;
 
 /// Lo que frena, pesa y mueve a una articulación. Las de deslizamiento van en newtons y metros; las de
 /// giro, en newtons metro y radianes.
@@ -39,7 +39,7 @@ pub enum Command {
 }
 
 impl JointPhysics {
-    pub(crate) fn check(&self, joint: &str) -> Result<(), SimulationError> {
+    pub(crate) fn check(&self, joint: &str) -> Result<(), WorldError> {
         let mut values = vec![
             ("damping", self.damping, self.damping >= 0.0),
             ("friction", self.friction, self.friction >= 0.0),
@@ -63,7 +63,7 @@ impl JointPhysics {
             // La única que puede ser infinita.
             let speed = motor.free_speed;
             if speed.is_nan() || speed <= 0.0 {
-                return Err(SimulationError::InvalidJoint {
+                return Err(WorldError::InvalidJoint {
                     joint: joint.to_owned(),
                     what: "free speed",
                     value: speed,
@@ -72,7 +72,7 @@ impl JointPhysics {
         }
         for (what, value, in_range) in values {
             if !in_range || !value.is_finite() {
-                return Err(SimulationError::InvalidJoint {
+                return Err(WorldError::InvalidJoint {
                     joint: joint.to_owned(),
                     what,
                     value,
@@ -106,8 +106,8 @@ pub(crate) struct JointLaw {
     motor: Option<(Line, f64, f64)>,
     friction: f64,
     /// Velocidades que la llevan justo a cada tope al acabar el paso.
-    slowest: f64,
-    fastest: f64,
+    to_lower: f64,
+    to_upper: f64,
 }
 
 /// Cómo acaba una articulación un paso.
@@ -143,9 +143,8 @@ impl JointLaw {
         Self {
             motor,
             friction: physics.friction,
-            // Fuera del recorrido no se le da velocidad para volver: de eso se encarga la posición.
-            slowest: ((lower - position) / dt).min(0.0),
-            fastest: ((upper - position) / dt).max(0.0),
+            to_lower: (lower - position) / dt,
+            to_upper: (upper - position) / dt,
         }
     }
 
@@ -153,8 +152,8 @@ impl JointLaw {
     pub(crate) fn is_idle(&self) -> bool {
         self.motor.is_none()
             && self.friction == 0.0
-            && self.slowest == f64::NEG_INFINITY
-            && self.fastest == f64::INFINITY
+            && self.to_lower == f64::NEG_INFINITY
+            && self.to_upper == f64::INFINITY
     }
 
     /// La única velocidad que cumple la ley, si sin ella acabaría a `free` y cada unidad de esfuerzo le
@@ -195,12 +194,18 @@ impl JointLaw {
                 .min(0.0)
                 .max(with_motor(-self.friction))
         }
-        .max(self.slowest)
-        .min(self.fastest);
+        // Fuera del recorrido no se le da velocidad para volver: de eso se encarga `within`.
+        .max(self.to_lower.min(0.0))
+        .min(self.to_upper.max(0.0));
         Outcome {
             velocity,
             motor_effort: self.motor_effort(velocity),
         }
+    }
+
+    /// Lo más parecido a `velocity` que acaba el paso dentro del recorrido.
+    pub(crate) fn within(&self, velocity: f64) -> f64 {
+        velocity.max(self.to_lower).min(self.to_upper)
     }
 
     fn motor_effort(&self, velocity: f64) -> f64 {

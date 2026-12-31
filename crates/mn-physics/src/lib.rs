@@ -6,8 +6,8 @@
 //! - [`inverse`](Dynamics::inverse): de aceleraciones a esfuerzos (RNEA).
 //! - [`mass_matrix`](Dynamics::mass_matrix): la matriz de masas (CRBA).
 //!
-//! [`Simulation`] avanza en el tiempo a pasos iguales (ADR 0007), con lo que frena y mueve a cada
-//! articulación (ADR 0008).
+//! [`World`] avanza en el tiempo a pasos iguales (ADR 0007), con lo que frena y mueve a cada
+//! articulación (ADR 0008) y los contactos entre todo lo que hay (ADR 0010).
 //!
 //! [`collide`] y [`collide_plane`] dicen dónde se tocan dos formas (ADR 0009).
 //!
@@ -15,18 +15,21 @@
 //! fuera está en el ADR 0006.
 
 mod collision;
+mod contact;
 mod dynamics;
 mod error;
 mod factor;
 mod joint;
 mod mass_matrix;
 mod quantities;
-mod simulation;
+mod robot;
+mod world;
 
 pub use collision::{Contact, Manifold, collide, collide_plane};
 pub use dynamics::Dynamics;
-pub use error::{DynamicsError, SimulationError};
+pub use error::{DynamicsError, WorldError};
 pub use joint::{Command, JointPhysics, Motor};
 pub use mass_matrix::MassMatrix;
 pub use quantities::{Acceleration, Efforts, Energy, FloatingBase, Loads, State};
-pub use simulation::{Settings, Simulation};
+pub use robot::Robot;
+pub use world::{ContactForce, RobotId, Settings, Side, World};

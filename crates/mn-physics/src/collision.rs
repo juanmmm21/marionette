@@ -42,6 +42,7 @@ impl Manifold {
 
     /// Ninguna pareja da más de los que caben: lo que sobrase se perdería.
     fn push(&mut self, contact: Contact) {
+        debug_assert!(self.count < Self::CAPACITY, "too many contacts for a pair");
         if let Some(place) = self.contacts.get_mut(self.count) {
             *place = contact;
             self.count += 1;

@@ -13,7 +13,7 @@ pub enum DynamicsError {
 }
 
 #[derive(Debug, Clone, PartialEq, Error)]
-pub enum SimulationError {
+pub enum WorldError {
     #[error("the time step must be a positive number of seconds, got {0}")]
     InvalidTimestep(f64),
     #[error("the {what} of joint \"{joint}\" cannot be {value}")]
@@ -26,7 +26,19 @@ pub enum SimulationError {
     NotAMovingJoint(String),
     #[error("joint \"{0}\" has no motor to command")]
     NoMotor(String),
+    #[error("gravity has to be finite")]
+    InvalidGravity,
+    #[error(
+        "a piece of scenery needs a finite pose, positive sizes and a friction of zero or more"
+    )]
+    InvalidObstacle,
+    #[error("a command for joint \"{0}\" is not finite")]
+    InvalidCommand(String),
     /// El primer paso es el cero.
-    #[error("step {step} failed: {source}")]
-    Step { step: u64, source: DynamicsError },
+    #[error("step {step} failed in \"{robot}\": {source}")]
+    Step {
+        step: u64,
+        robot: String,
+        source: DynamicsError,
+    },
 }

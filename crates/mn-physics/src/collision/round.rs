@@ -17,10 +17,9 @@ fn sphere_contact(center: Vec3, radius: f64, closest: Vec3, other_radius: f64) -
     })
 }
 
-/// Los contactos de las esferas que caben en los sitios `places` del segmento `rod`: el de menos hueco y, si los
+/// Los contactos de las esferas en los sitios `places` del segmento: el de menos hueco y, si los
 /// hay a los lados, los dos más alejados entre sí.
 fn support(
-    rod: Rod,
     places: impl Iterator<Item = f64>,
     closest: f64,
     margin: f64,
@@ -33,10 +32,6 @@ fn support(
     let Some(deepest) = near(closest) else {
         return manifold;
     };
-    if rod.half == Vec3::ZERO {
-        manifold.push(deepest);
-        return manifold;
-    }
     let (mut first, mut last) = ((closest, None), (closest, None));
     for at in places {
         if at < first.0 - SAME || at > last.0 + SAME {
@@ -70,14 +65,16 @@ pub(super) fn against_rod(first: Rod, second: Rod, margin: f64) -> Manifold {
             })
         })
     };
-    // Las puntas de una, y donde caen las de la otra.
+    // Las puntas de una, y donde caen las de la otra. Con una esfera de por medio, un punto lo dice todo.
+    let round = first.half == Vec3::ZERO || second.half == Vec3::ZERO;
+    let count = if round { 0 } else { 4 };
     let places = [
         -1.0,
         1.0,
         closest_on_segment(first, second.point(-1.0)),
         closest_on_segment(first, second.point(1.0)),
     ];
-    support(first, places.into_iter(), at, margin, contact_at)
+    support(places.into_iter().take(count), at, margin, contact_at)
 }
 
 /// Un vector que forma ángulo recto con `v`, o cero si `v` lo es.
@@ -173,7 +170,18 @@ pub(super) fn against_box(rod: Rod, half_size: Vec3, pose: Transform, margin: f6
     }
 
     let contact_at = |at: f64| sphere_against_box(local.point(at), rod.radius, size);
-    support(local, places.iter().copied(), best.1, margin, contact_at).map(|contact| Contact {
+    let count = if rod.half == Vec3::ZERO {
+        0
+    } else {
+        places.len()
+    };
+    support(
+        places.iter().copied().take(count),
+        best.1,
+        margin,
+        contact_at,
+    )
+    .map(|contact| Contact {
         point: pose.point_to_parent(contact.point),
         normal: UnitVec3::new(pose.rotation * contact.normal.get()).unwrap_or(contact.normal),
         ..contact

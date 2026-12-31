@@ -23,3 +23,9 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# Los tests simulan muchos segundos: sin optimizar, tardan veinte veces más. Las comprobaciones de
+# desbordamiento siguen puestas.
+[profile.test]
+opt-level = 2
+debug = "line-tables-only"

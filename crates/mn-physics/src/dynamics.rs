@@ -348,6 +348,40 @@ impl Dynamics {
         Ok(total)
     }
 
+    /// Suma a `row` lo que hace en cada coordenada una fuerza sobre un eslabón, escrita en los ejes del
+    /// mundo y con el momento respecto a su origen. Las poses en el mundo ya tienen que estar puestas.
+    pub(crate) fn add_push(&self, link: usize, force: ForceVec, row: &mut [f64]) {
+        let links = self.model.links();
+        let base_size = row.len() - self.model.coordinate_count();
+        let mut force = self.bodies[link].placed.force_to_child(force);
+        let mut current = link;
+        while let Some(joint) = &links[current].joint {
+            if let Some(coordinate) = joint.coordinate {
+                row[base_size + coordinate] += joint.kind.motion().dot(force);
+            }
+            force = self.bodies[current].pose.force_to_parent(force);
+            current = joint.parent.index();
+        }
+        let ForceVec { angular, linear } = force;
+        let entries = [
+            angular.x, angular.y, angular.z, linear.x, linear.y, linear.z,
+        ];
+        // Una base fija no tiene coordenadas.
+        for (entry, value) in row[..base_size].iter_mut().zip(entries) {
+            *entry += value;
+        }
+    }
+
+    /// Pose de un eslabón en el mundo, la última que se calculó.
+    pub(crate) fn placed(&self, link: usize) -> Transform {
+        self.bodies[link].placed
+    }
+
+    /// Velocidad de un eslabón en su marco, la última que se calculó.
+    pub(crate) fn velocity(&self, link: usize) -> MotionVec {
+        self.bodies[link].velocity
+    }
+
     fn place(&mut self, state: &State) {
         for (body, link) in self.bodies.iter_mut().zip(self.model.links()) {
             if let Some(joint) = &link.joint {
@@ -357,7 +391,7 @@ impl Dynamics {
     }
 
     /// Las poses en el padre ya tienen que estar puestas.
-    fn place_in_world(&mut self, state: &State) {
+    pub(crate) fn place_in_world(&mut self, state: &State) {
         for (index, link) in self.model.links().iter().enumerate() {
             self.bodies[index].placed = match &link.joint {
                 Some(joint) => self.bodies[joint.parent.index()].placed * self.bodies[index].pose,
