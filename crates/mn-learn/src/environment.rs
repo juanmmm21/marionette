@@ -18,6 +18,32 @@ pub struct Outcome {
     pub end: Option<End>,
 }
 
+/// Lo peor que ha visto en un episodio quien vigila que el robot no haga trampas (ADR 0020).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Audit {
+    /// Julios que han aparecido sin que los pusiera ningún motor.
+    pub created_energy: f64,
+    /// Julios que han puesto los motores.
+    pub work: f64,
+    /// Metros que se ha metido una forma en otra.
+    pub overlap: f64,
+    /// Lo que un motor se ha pasado de lo que puede dar a la velocidad que lleva.
+    pub excess_effort: f64,
+}
+
+impl Audit {
+    /// Lo peor de las dos, número a número. El trabajo se suma.
+    #[must_use]
+    pub fn worst(self, other: Self) -> Self {
+        Self {
+            created_energy: self.created_energy.max(other.created_energy),
+            work: self.work + other.work,
+            overlap: self.overlap.max(other.overlap),
+            excess_effort: self.excess_effort.max(other.excess_effort),
+        }
+    }
+}
+
 /// Una copia de una tarea.
 pub trait Environment: Send {
     /// Cuántos números ve la red.
@@ -31,6 +57,14 @@ pub trait Environment: Send {
 
     /// Si el episodio va como se quería. Se mira cuando acaba.
     fn solved(&self) -> bool;
+
+    /// Pone o quita a quien vigila las trampas, para los próximos episodios. Hay tareas que no tienen.
+    fn watch(&mut self, _on: bool) {}
+
+    /// Lo que ha visto el vigilante en este episodio, si hay alguno.
+    fn audit(&self) -> Option<Audit> {
+        None
+    }
 
     /// Empieza un episodio y escribe lo primero que se ve. No puede quedar nada de los anteriores: al reanudar un
     /// entrenamiento, las copias son nuevas (ADR 0018).

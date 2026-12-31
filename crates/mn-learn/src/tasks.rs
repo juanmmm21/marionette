@@ -2,11 +2,13 @@
 
 mod actor;
 mod cart_pole;
+mod hop;
 mod pendulum;
 mod reach;
 
 pub use actor::Variety;
 pub use cart_pole::CartPole;
+pub use hop::Hop;
 pub use pendulum::Pendulum;
 pub use reach::Reach;
 
@@ -21,6 +23,8 @@ pub enum TaskError {
     Urdf(#[from] UrdfError),
     #[error("the robot has no link called \"{0}\"")]
     NoSuchLink(String),
+    #[error("the robot has no moving joint called \"{0}\"")]
+    NoSuchJoint(String),
     #[error("robots cannot vary {0} times as much as usual")]
     TooVaried(f64),
     #[error(transparent)]

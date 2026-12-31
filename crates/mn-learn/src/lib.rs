@@ -14,7 +14,7 @@ pub mod tasks;
 
 pub use adam::{Adam, clip_norm};
 pub use advantage::{Advantages, Moment};
-pub use environment::{End, Environment, Outcome};
+pub use environment::{Audit, End, Environment, Outcome};
 pub use fleet::{Episode, Fleet, FleetError};
 pub use network::{Network, NetworkError, Real, Tape};
 pub use normalizer::Normalizer;

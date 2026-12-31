@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand};
 use mn_learn::tasks::TaskError;
-use mn_learn::{Checkpoint, Environment, Policy, TrainError, Trainer, evaluate};
+use mn_learn::{Audit, Checkpoint, Environment, Policy, TrainError, Trainer, evaluate};
 use mn_physics::WorldError;
 use thiserror::Error;
 
@@ -121,6 +121,7 @@ fn obey(order: Order) -> Result<(), Failure> {
                 Task::Pendulum(task) => examine(&policy, task, episodes, seed),
                 Task::CartPole(task) => examine(&policy, task, episodes, seed),
                 Task::Reach(task) => examine(&policy, *task, episodes, seed),
+                Task::Hop(task) => examine(&policy, *task, episodes, seed),
             }
         }
     }
@@ -155,6 +156,7 @@ fn teach(
         Task::Pendulum(task) => train(run, settings, saved, limit, &task),
         Task::CartPole(task) => train(run, settings, saved, limit, &task),
         Task::Reach(task) => train(run, settings, saved, limit, &*task),
+        Task::Hop(task) => train(run, settings, saved, limit, &*task),
     }
 }
 
@@ -228,7 +230,24 @@ fn examine<E: Environment>(
     if !policy.fits(task.observation_size(), task.action_size()) {
         return Err(Failure::Misfit);
     }
-    let played = evaluate(policy, &mut task, episodes as usize, seed, |_| {})?;
+    task.watch(true);
+    // Lo peor de todos los episodios. Dentro de uno, lo que ve el vigilante solo crece.
+    let (mut worst, mut current) = (None::<Audit>, None::<Audit>);
+    let join = |worst: Option<Audit>, new: Option<Audit>| match (worst, new) {
+        (Some(worst), Some(new)) => Some(worst.worst(new)),
+        (worst, new) => worst.or(new),
+    };
+    let played = evaluate(policy, &mut task, episodes as usize, seed, |task| {
+        let now = task.audit();
+        if now
+            .zip(current)
+            .is_some_and(|(now, before)| now.work < before.work)
+        {
+            worst = join(worst, current);
+        }
+        current = now;
+    })?;
+    let worst = join(worst, current);
     let mut rewards: Vec<f64> = played.iter().map(|episode| episode.reward).collect();
     rewards.sort_by(f64::total_cmp);
     if let Some(average) = averages(&played) {
@@ -242,6 +261,18 @@ fn examine<E: Environment>(
         );
         println!("length    {:.1} steps on average", average.length);
         println!("solved    {solved}/{episodes}");
+    }
+    if let Some(audit) = worst {
+        println!(
+            "audit     {:.3} J out of nowhere at most, with {:.1} J of work per episode",
+            audit.created_energy,
+            audit.work / f64::from(episodes)
+        );
+        println!(
+            "          {:.2} mm of overlap, {:.1e} N m over what a motor can give",
+            1e3 * audit.overlap,
+            audit.excess_effort
+        );
     }
     Ok(())
 }

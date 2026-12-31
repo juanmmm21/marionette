@@ -1,0 +1,7 @@
+# One leg that hops forward at the speed it is told.
+task = "hop"
+copies = 1024
+iterations = 400
+
+[trainer]
+hidden = [128, 128]

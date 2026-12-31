@@ -4,7 +4,7 @@ use mn_physics::{Robot, WorldError};
 
 use super::actor::{Actor, Variety};
 use super::{TaskError, clip};
-use crate::{End, Environment, Outcome, Random};
+use crate::{Audit, End, Environment, Outcome, Random};
 
 const TIMESTEP: f64 = 0.002;
 const STEPS_PER_ACTION: u32 = 10;
@@ -138,6 +138,14 @@ impl Environment for Reach {
 
     fn longest_episode(&self) -> u32 {
         EPISODE
+    }
+
+    fn watch(&mut self, on: bool) {
+        self.actor.watch(on);
+    }
+
+    fn audit(&self) -> Option<Audit> {
+        self.actor.audit()
     }
 
     fn solved(&self) -> bool {
