@@ -422,3 +422,30 @@ fn the_floor_and_the_gravity_can_change() {
     assert!(stage.set_gravity(f64::NAN).is_err());
     assert!(stage.set_friction(-1.0).is_err());
 }
+
+#[test]
+fn nothing_changes_place_until_the_arm_is_done_or_gives_up() {
+    let mut stage = still("pick");
+    let start = find(&stage, 2.0).1;
+    // Nadie lo coge, pero aún está a tiempo.
+    stage.step(5 * SECOND).unwrap();
+    assert!((find(&stage, 2.0).1 - start).norm() < 1e-3);
+}
+
+#[test]
+fn discs_turn_around_their_joints() {
+    let stage = still("walk");
+    let (shapes, poses) = (stage.shapes(), stage.poses());
+    let pieces = shapes.as_chunks::<5>().0.iter();
+    let mut seen = 0;
+    for (_, pose) in pieces
+        .zip(poses.as_chunks::<12>().0)
+        .filter(|(shape, _)| shape[0] == 3.0)
+    {
+        // Los muslos y las rodillas giran alrededor del eje que va de un lado a otro del tronco.
+        let along: f32 = (0..3).map(|i| poses[3 + i] * pose[6 + i]).sum();
+        assert!(along.abs() > 0.99, "{along}");
+        seen += 1;
+    }
+    assert_eq!(seen, 8);
+}
