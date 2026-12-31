@@ -5,28 +5,23 @@ mod common;
 
 use std::f64::consts::PI;
 
-use common::{BOLTED, HINGE, SLIDER, body, chain, scene};
+use common::{BOLTED, HINGE, SLIDER, Solo, body, chain, scene};
 use mn_math::{ForceVec, MotionVec, RigidInertia, SymMat3, UnitQuat, Vec3};
 use mn_model::{Base, Model};
-use mn_physics::{Dynamics, DynamicsError, Loads, Settings, Simulation, SimulationError, State};
+use mn_physics::{Dynamics, DynamicsError, Loads, Settings, State, WorldError};
 use proptest::prelude::*;
 
 const G: f64 = 9.81;
 const GRAVITY: Vec3 = Vec3::new(0.0, 0.0, -G);
 
-fn simulation(model: &Model, state: &State, timestep: f64) -> Simulation {
-    let mut simulation = Simulation::new(model.clone(), Settings::new(timestep)).unwrap();
+fn simulation(model: &Model, state: &State, timestep: f64) -> Solo {
+    let mut simulation = Solo::new(model.clone(), Settings::new(timestep)).unwrap();
     simulation.state_mut().clone_from(state);
     simulation
 }
 
 /// Avanza `steps` pasos sin motores, llamando a `watch` tras cada uno.
-fn run(
-    simulation: &mut Simulation,
-    gravity: Vec3,
-    steps: usize,
-    mut watch: impl FnMut(&Simulation),
-) {
+fn run(simulation: &mut Solo, gravity: Vec3, steps: usize, mut watch: impl FnMut(&Solo)) {
     let loads = Loads::new(simulation.model(), gravity);
     let efforts = vec![0.0; simulation.model().coordinate_count()];
     for _ in 0..steps {
@@ -354,12 +349,12 @@ proptest! {
 #[test]
 fn a_time_step_has_to_be_positive() {
     for timestep in [0.0, -1e-3, f64::INFINITY] {
-        let error = Simulation::new(pendulum(), Settings::new(timestep)).unwrap_err();
-        assert_eq!(error, SimulationError::InvalidTimestep(timestep));
+        let error = Solo::new(pendulum(), Settings::new(timestep)).unwrap_err();
+        assert_eq!(error, WorldError::InvalidTimestep(timestep));
     }
-    assert!(Simulation::new(pendulum(), Settings::new(f64::NAN)).is_err());
+    assert!(Solo::new(pendulum(), Settings::new(f64::NAN)).is_err());
     assert_eq!(
-        Simulation::new(pendulum(), Settings::new(0.5))
+        Solo::new(pendulum(), Settings::new(0.5))
             .unwrap()
             .settings()
             .timestep,
@@ -370,7 +365,7 @@ fn a_time_step_has_to_be_positive() {
 #[test]
 fn a_failed_step_says_which_one_and_changes_nothing() {
     let model = pendulum();
-    let mut simulation = Simulation::new(model.clone(), Settings::new(1e-3)).unwrap();
+    let mut simulation = Solo::new(model.clone(), Settings::new(1e-3)).unwrap();
     run(&mut simulation, GRAVITY, 3, |_| {});
     let before = simulation.state().clone();
     let loads = Loads::new(&model, GRAVITY);
@@ -379,10 +374,17 @@ fn a_failed_step_says_which_one_and_changes_nothing() {
         what: "effort",
         link: "bob".to_owned(),
     };
-    assert_eq!(error, SimulationError::Step { step: 3, source });
+    assert_eq!(
+        error,
+        WorldError::Step {
+            step: 3,
+            robot: "chain".to_owned(),
+            source
+        }
+    );
     assert_eq!(
         error.to_string(),
-        "step 3 failed: the effort of link \"bob\" is not finite"
+        "step 3 failed in \"chain\": the effort of link \"bob\" is not finite"
     );
     assert_eq!((simulation.state(), simulation.steps()), (&before, 3));
 }
@@ -391,7 +393,7 @@ fn a_failed_step_says_which_one_and_changes_nothing() {
 fn a_step_that_ends_beyond_the_numbers_changes_nothing() {
     // La aceleración aún cabe en un f64; la velocidad tras un paso de cien segundos, no.
     let model = pendulum();
-    let mut simulation = Simulation::new(model.clone(), Settings::new(100.0)).unwrap();
+    let mut simulation = Solo::new(model.clone(), Settings::new(100.0)).unwrap();
     let error = simulation
         .step(&Loads::new(&model, Vec3::ZERO), &[1e307])
         .unwrap_err();
@@ -399,7 +401,14 @@ fn a_step_that_ends_beyond_the_numbers_changes_nothing() {
         what: "position",
         link: "bob".to_owned(),
     };
-    assert_eq!(error, SimulationError::Step { step: 0, source });
+    assert_eq!(
+        error,
+        WorldError::Step {
+            step: 0,
+            robot: "chain".to_owned(),
+            source
+        }
+    );
     assert_eq!(
         (simulation.state(), simulation.steps()),
         (&State::new(&model), 0)

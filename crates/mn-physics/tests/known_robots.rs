@@ -450,6 +450,7 @@ fn a_mass_matrix_can_be_reused_with_another_robot() {
             .map(|name| LinkSpec {
                 name: name.to_owned(),
                 inertia: load,
+                colliders: Vec::new(),
             })
             .to_vec(),
         joints: [("base", "first"), (second_parent, "second")]

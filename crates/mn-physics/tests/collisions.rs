@@ -383,6 +383,20 @@ fn both_boxes(a: Shape, b: Shape) -> bool {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4000))]
 
+    /// El mundo reserva sitio contando con esto: si no se cumple, se pierden contactos.
+    #[test]
+    fn a_pair_gives_no_more_contacts_than_expected(
+        (a, pose_a) in (shape(), pose()),
+        (b, pose_b) in (shape(), pose()),
+    ) {
+        let most = match (a, b) {
+            (Shape::Sphere { .. }, _) | (_, Shape::Sphere { .. }) => 1,
+            (Shape::Capsule { .. }, _) | (_, Shape::Capsule { .. }) => 3,
+            _ => 8,
+        };
+        prop_assert!(collide(a, pose_a, b, pose_b, 10.0).contacts().len() <= most);
+    }
+
     /// Con margen de sobra, el contacto con menos hueco es la distancia entre las dos formas.
     #[test]
     fn the_smallest_gap_is_the_distance(

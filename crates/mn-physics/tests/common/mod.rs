@@ -5,8 +5,11 @@
 use mn_math::{
     ForceVec, MotionVec, RigidInertia, Rotation, SymMat3, Transform, UnitQuat, UnitVec3, Vec3,
 };
-use mn_model::{Base, JointKind, JointLimits, JointSpec, LinkSpec, Model, ModelSpec};
-use mn_physics::{Acceleration, FloatingBase, Loads, State};
+use mn_model::{Base, JointKind, JointLimits, JointSpec, LinkId, LinkSpec, Model, ModelSpec};
+use mn_physics::{
+    Acceleration, Command, DynamicsError, Energy, FloatingBase, JointPhysics, Loads, RobotId,
+    Settings, State, World, WorldError,
+};
 use proptest::prelude::*;
 
 pub const HINGE: JointKind = JointKind::Revolute {
@@ -34,6 +37,7 @@ pub fn chain(
         links: vec![LinkSpec {
             name: "base".to_owned(),
             inertia: base_inertia,
+            colliders: Vec::new(),
         }],
         joints: Vec::new(),
     };
@@ -49,12 +53,80 @@ pub fn chain(
         spec.links.push(LinkSpec {
             name: name.to_owned(),
             inertia,
+            colliders: Vec::new(),
         });
     }
     Model::new(&spec).unwrap()
 }
 
 pub const BOLTED: Base = Base::Fixed(Transform::IDENTITY);
+
+/// Un mundo con un solo robot, para no nombrarlo todo el rato.
+#[derive(Debug, Clone)]
+pub struct Solo {
+    pub world: World,
+    pub id: RobotId,
+}
+
+impl Solo {
+    pub fn new(model: Model, settings: Settings) -> Result<Self, WorldError> {
+        let mut world = World::new(settings)?;
+        let id = world.add_robot(model);
+        Ok(Self { world, id })
+    }
+
+    pub fn step(&mut self, loads: &Loads, efforts: &[f64]) -> Result<(), WorldError> {
+        self.world.set_gravity(loads.gravity)?;
+        let robot = self.world.robot_mut(self.id);
+        robot.external_mut().copy_from_slice(&loads.external);
+        robot.efforts_mut().copy_from_slice(efforts);
+        self.world.step()
+    }
+
+    pub fn model(&self) -> &Model {
+        self.world.robot(self.id).model()
+    }
+
+    pub fn state(&self) -> &State {
+        self.world.robot(self.id).state()
+    }
+
+    pub fn state_mut(&mut self) -> &mut State {
+        self.world.robot_mut(self.id).state_mut()
+    }
+
+    pub fn set_joint(&mut self, link: LinkId, physics: JointPhysics) -> Result<(), WorldError> {
+        self.world.robot_mut(self.id).set_joint(link, physics)
+    }
+
+    pub fn command(&mut self, link: LinkId, command: Command) -> Result<(), WorldError> {
+        self.world.robot_mut(self.id).command(link, command)
+    }
+
+    pub fn motor_effort(&self, coordinate: usize) -> f64 {
+        self.world.robot(self.id).motor_effort(coordinate)
+    }
+
+    pub fn energy(&mut self, gravity: Vec3) -> Result<Energy, DynamicsError> {
+        self.world.robot_mut(self.id).energy(gravity)
+    }
+
+    pub fn reset(&mut self) {
+        self.world.robot_mut(self.id).reset();
+    }
+
+    pub fn residual(&self) -> f64 {
+        self.world.residual()
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.world.settings()
+    }
+
+    pub fn steps(&self) -> u64 {
+        self.world.steps()
+    }
+}
 
 pub fn vec3(limit: f64) -> impl Strategy<Value = Vec3> {
     let range = -limit..limit;
@@ -141,6 +213,7 @@ pub fn scene(max_links: usize) -> impl Strategy<Value = Scene> {
                 links.push(LinkSpec {
                     name: index.to_string(),
                     inertia: inertia_of(points),
+                    colliders: Vec::new(),
                 });
                 if index > 0 {
                     joints.push(JointSpec {

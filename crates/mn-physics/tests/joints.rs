@@ -5,12 +5,12 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use common::{BOLTED, HINGE, Scene, body, chain, scene};
+use common::{BOLTED, HINGE, Scene, Solo, body, chain, scene};
 use mn_math::{MotionVec, RigidInertia, UnitVec3, Vec3};
 use mn_model::{Base, JointKind, JointLimits, LinkId, Model};
 use mn_physics::{
     Acceleration, Command, Dynamics, Efforts, JointPhysics, Loads, MassMatrix, Motor, Settings,
-    Simulation, SimulationError,
+    WorldError,
 };
 use proptest::prelude::*;
 
@@ -58,19 +58,19 @@ fn link(model: &Model, index: usize) -> LinkId {
 }
 
 /// Un robot de una articulación con estas propiedades.
-fn single(model: Model, physics: JointPhysics, timestep: f64) -> Simulation {
+fn single(model: Model, physics: JointPhysics, timestep: f64) -> Solo {
     let joint = link(&model, 1);
-    let mut simulation = Simulation::new(model, Settings::new(timestep)).unwrap();
+    let mut simulation = Solo::new(model, Settings::new(timestep)).unwrap();
     simulation.set_joint(joint, physics).unwrap();
     simulation
 }
 
-fn command(simulation: &mut Simulation, command: Command) {
+fn command(simulation: &mut Solo, command: Command) {
     let joint = link(simulation.model(), 1);
     simulation.command(joint, command).unwrap();
 }
 
-fn run(simulation: &mut Simulation, steps: usize) {
+fn run(simulation: &mut Solo, steps: usize) {
     let loads = Loads::new(simulation.model(), Vec3::Z * -G);
     let efforts = vec![0.0; simulation.model().coordinate_count()];
     for _ in 0..steps {
@@ -79,11 +79,11 @@ fn run(simulation: &mut Simulation, steps: usize) {
     }
 }
 
-fn position(simulation: &Simulation) -> f64 {
+fn position(simulation: &Solo) -> f64 {
     simulation.state().positions[0]
 }
 
-fn velocity(simulation: &Simulation) -> f64 {
+fn velocity(simulation: &Solo) -> f64 {
     simulation.state().velocities[0]
 }
 
@@ -385,7 +385,7 @@ fn starting_over_forgets_everything_but_the_motors() {
     };
     for base in [BOLTED, Base::Floating] {
         let mut simulation = single(arm(base), physics, DT);
-        let first = |simulation: &mut Simulation| {
+        let first = |simulation: &mut Solo| {
             run(simulation, 2);
             command(simulation, Command::Position(1.0));
             run(simulation, 20);
@@ -393,7 +393,6 @@ fn starting_over_forgets_everything_but_the_motors() {
         };
         let before = first(&mut simulation);
         simulation.reset();
-        assert_eq!(simulation.steps(), 0);
         assert_eq!(simulation.motor_effort(0), 0.0);
         assert_eq!(
             *simulation.state(),
@@ -407,7 +406,7 @@ fn starting_over_forgets_everything_but_the_motors() {
 fn a_joint_that_cannot_be_is_rejected() {
     let model = cart(RAIL);
     let joint = link(&model, 1);
-    let mut simulation = Simulation::new(model, Settings::new(DT)).unwrap();
+    let mut simulation = Solo::new(model, Settings::new(DT)).unwrap();
     let plain = JointPhysics::default();
     let with = |motor| JointPhysics {
         motor: Some(motor),
@@ -480,7 +479,7 @@ fn a_joint_that_cannot_be_is_rejected() {
         let error = simulation.set_joint(joint, physics).unwrap_err();
         assert!(matches!(
             error,
-            SimulationError::InvalidJoint {
+            WorldError::InvalidJoint {
                 what: "free speed",
                 ..
             }
@@ -492,14 +491,14 @@ fn a_joint_that_cannot_be_is_rejected() {
 fn only_a_motor_takes_orders() {
     let model = cart(RAIL);
     let (base, joint) = (link(&model, 0), link(&model, 1));
-    let mut simulation = Simulation::new(model, Settings::new(DT)).unwrap();
+    let mut simulation = Solo::new(model, Settings::new(DT)).unwrap();
     assert_eq!(
         simulation.command(joint, Command::Off),
-        Err(SimulationError::NoMotor("cart joint".to_owned()))
+        Err(WorldError::NoMotor("cart joint".to_owned()))
     );
     assert_eq!(
         simulation.set_joint(base, JointPhysics::default()),
-        Err(SimulationError::NotAMovingJoint("base".to_owned()))
+        Err(WorldError::NotAMovingJoint("base".to_owned()))
     );
     let physics = JointPhysics {
         motor: Some(MOTOR),
@@ -510,13 +509,13 @@ fn only_a_motor_takes_orders() {
         let error = simulation.command(joint, bad).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "step 0 failed: the command of link \"cart\" is not finite"
+            "a command for joint \"cart joint\" is not finite"
         );
     }
 }
 
 /// Dos eslabones de 20 y 15 cm con motores del tamaño de un servo grande, en un plano vertical.
-fn two_motor_arm(stall_effort: f64) -> Simulation {
+fn two_motor_arm(stall_effort: f64) -> Solo {
     let upper = body(0.15, Vec3::X * 0.12, 4e-4);
     let lower = body(0.08, Vec3::X * 0.08, 1e-4);
     let model = chain(
@@ -528,7 +527,7 @@ fn two_motor_arm(stall_effort: f64) -> Simulation {
         ],
     );
     let joints = [link(&model, 1), link(&model, 2)];
-    let mut simulation = Simulation::new(model, Settings::new(DT)).unwrap();
+    let mut simulation = Solo::new(model, Settings::new(DT)).unwrap();
     for joint in joints {
         let motor = Motor {
             stall_effort,
@@ -653,7 +652,7 @@ fn joint_physics() -> impl Strategy<Value = (JointPhysics, Command)> {
 }
 
 /// Un paso de `scene`, y la aceleración que ha tenido en él.
-fn step_of(scene: &Scene, simulation: &mut Simulation) -> Acceleration {
+fn step_of(scene: &Scene, simulation: &mut Solo) -> Acceleration {
     simulation.state_mut().clone_from(&scene.state);
     simulation.step(&scene.loads, &scene.efforts).unwrap();
     let after = simulation.state();
@@ -683,7 +682,7 @@ proptest! {
     /// El paso descompone la matriz de masas; `forward` no la usa.
     #[test]
     fn without_motors_a_step_accelerates_as_the_articulated_body_algorithm(scene in scene(8)) {
-        let mut simulation = Simulation::new(scene.model.clone(), Settings::new(DT)).unwrap();
+        let mut simulation = Solo::new(scene.model.clone(), Settings::new(DT)).unwrap();
         let found = step_of(&scene, &mut simulation);
         let mut expected = Acceleration::new(&scene.model);
         Dynamics::new(scene.model.clone())
@@ -709,7 +708,7 @@ proptest! {
     ) {
         let mut settings = Settings::new(DT);
         settings.sweeps = 10_000;
-        let mut simulation = Simulation::new(scene.model.clone(), settings).unwrap();
+        let mut simulation = Solo::new(scene.model.clone(), settings).unwrap();
         let mut moving = Vec::new();
         for (index, link_data) in scene.model.links().iter().enumerate() {
             if link_data.joint.as_ref().is_some_and(|joint| joint.coordinate.is_some()) {
@@ -777,7 +776,7 @@ fn a_joint_may_have_a_single_stop() {
             axis: UnitVec3::X,
             limits,
         };
-        let mut simulation = Simulation::new(cart(kind), Settings::new(DT)).unwrap();
+        let mut simulation = Solo::new(cart(kind), Settings::new(DT)).unwrap();
         simulation.state_mut().velocities[0] = stop * 10.0;
         run(&mut simulation, 200);
         assert_close(position(&simulation), stop, 1e-15);
@@ -790,7 +789,7 @@ fn too_few_sweeps_are_noticed() {
     let mut simulation = two_motor_arm(2.0);
     let mut settings = simulation.settings();
     settings.sweeps = 1;
-    let mut hurried = Simulation::new(simulation.model().clone(), settings).unwrap();
+    let mut hurried = Solo::new(simulation.model().clone(), settings).unwrap();
     let physics = JointPhysics {
         friction: 0.03,
         ..JointPhysics::default()
@@ -818,7 +817,7 @@ fn an_inertia_lost_to_rounding_stops_the_step() {
             ("load", HINGE, Vec3::ZERO, body(1e9, Vec3::X, 1e9)),
         ],
     );
-    let mut simulation = Simulation::new(model.clone(), Settings::new(DT)).unwrap();
+    let mut simulation = Solo::new(model.clone(), Settings::new(DT)).unwrap();
     let error = simulation
         .step(&Loads::new(&model, Vec3::ZERO), &[0.0, 0.0])
         .unwrap_err();
