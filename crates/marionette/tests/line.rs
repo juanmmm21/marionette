@@ -175,6 +175,10 @@ fn what_was_learned_can_be_examined() {
     )
     .unwrap();
     assert!(bad(&["eval", &desk.text("lie.json")]).contains("does not fit"));
+    // Y no hay robots tan distintos que se queden sin masa.
+    fs::write(desk.path("arm.json"), policy.replace("cart-pole", "reach")).unwrap();
+    let far = ["eval", &desk.text("arm.json"), "--variety", "2"];
+    assert!(bad(&far).contains("cannot vary 2 times"));
 }
 
 #[test]

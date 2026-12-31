@@ -120,7 +120,7 @@ fn obey(order: Order) -> Result<(), Failure> {
             match task.build(variety)? {
                 Task::Pendulum(task) => examine(&policy, task, episodes, seed),
                 Task::CartPole(task) => examine(&policy, task, episodes, seed),
-                Task::Reach(task) => examine(&policy, task, episodes, seed),
+                Task::Reach(task) => examine(&policy, *task, episodes, seed),
             }
         }
     }
@@ -154,7 +154,7 @@ fn teach(
     match settings.task.build(1.0)? {
         Task::Pendulum(task) => train(run, settings, saved, limit, &task),
         Task::CartPole(task) => train(run, settings, saved, limit, &task),
-        Task::Reach(task) => train(run, settings, saved, limit, &task),
+        Task::Reach(task) => train(run, settings, saved, limit, &*task),
     }
 }
 

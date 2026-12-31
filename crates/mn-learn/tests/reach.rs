@@ -198,3 +198,75 @@ fn it_sees_its_joints_and_what_is_left() {
         }
     }
 }
+
+#[test]
+fn the_reward_is_for_being_near_without_touching_or_jerking() {
+    let mut task = Reach::new(Variety::USUAL).unwrap();
+    assert_eq!((task.observation_size(), task.action_size()), (21, 4));
+    assert_eq!(task.longest_episode(), 200);
+    let mut random = Random::new(4, 0);
+    let mut sight = vec![0.0; 21];
+    let near = |task: &Reach| {
+        let away = (task.target() - task.tool()).norm();
+        1.0 - 0.5 * (away / 0.2).tanh() - 0.5 * (away / 0.02).tanh()
+    };
+    // De lejos a cerca, con quien sabe llegar.
+    let mut best = 0.0f64;
+    task.reset(&mut random, &mut sight).unwrap();
+    for _ in 0..200 {
+        let action = straight(&task);
+        let outcome = task.step(&action, &mut random, &mut sight).unwrap();
+        let abrupt: f64 = action
+            .iter()
+            .map(|a| f64::from(a.clamp(-1.0, 1.0)).powi(2))
+            .sum();
+        assert!((near(&task) - 0.02 * abrupt - f64::from(outcome.reward)).abs() < 1e-6);
+        best = best.max(near(&task));
+    }
+    assert!(best > 0.9, "{best}");
+    let mut touched = 0;
+    for _ in 0..5 {
+        task.reset(&mut random, &mut sight).unwrap();
+        // El hombro y el codo, hacia abajo hasta dar con la mesa.
+        let side = angles(&task)[1].signum() as f32;
+        for step in 0..60 {
+            let action = [0.0, 0.5 * side, 0.3 * side, 0.0];
+            let outcome = task.step(&action, &mut random, &mut sight).unwrap();
+            let missing = near(&task) - 0.02 * (0.25 + 0.09) - f64::from(outcome.reward);
+            let touches = (missing - 0.5).abs() < 1e-6;
+            assert!(touches || missing.abs() < 1e-6, "{missing}");
+            assert!(step > 0 || !touches);
+            touched += u32::from(touches);
+        }
+    }
+    assert!(touched > 20, "{touched}");
+}
+
+#[test]
+fn postures_keep_away_from_the_table_and_the_base() {
+    let mut task = Reach::new(Variety::NONE).unwrap();
+    let mut random = Random::new(6, 0);
+    let mut sight = vec![0.0; 21];
+    let (mut lowest, mut inner, mut above) = (f64::INFINITY, f64::INFINITY, 0);
+    for _ in 0..3000 {
+        task.reset(&mut random, &mut sight).unwrap();
+        let [_, shoulder, elbow, wrist] = angles(&task);
+        let (one, two, three) = (shoulder, shoulder + elbow, shoulder + elbow + wrist);
+        let elbow = (0.18 * one.sin(), 0.12 + 0.18 * one.cos());
+        let wrist = (elbow.0 + 0.16 * two.sin(), elbow.1 + 0.16 * two.cos());
+        let tip = (wrist.0 + 0.11 * three.sin(), wrist.1 + 0.11 * three.cos());
+        for (out, up) in [elbow, wrist, tip] {
+            lowest = lowest.min(up);
+            if up < 0.25 {
+                inner = inner.min(out.abs());
+            } else {
+                above += u32::from(out.abs() < 0.1);
+            }
+        }
+    }
+    // Hay tantas posturas que algunas quedan justo en el borde de lo que se permite.
+    assert!((0.07..0.071).contains(&lowest), "{lowest}");
+    assert!((0.15..0.151).contains(&inner), "{inner}");
+    // Por encima de la base sí se puede pasar.
+    assert!(above > 100, "{above}");
+}

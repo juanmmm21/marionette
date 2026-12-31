@@ -15,7 +15,7 @@ pub enum TaskName {
 pub enum Task {
     Pendulum(Pendulum),
     CartPole(CartPole),
-    Reach(Reach),
+    Reach(Box<Reach>),
 }
 
 impl TaskName {
@@ -24,7 +24,7 @@ impl TaskName {
         Ok(match self {
             Self::Pendulum => Task::Pendulum(Pendulum::new()?),
             Self::CartPole => Task::CartPole(CartPole::new()?),
-            Self::Reach => Task::Reach(Reach::new(Variety::USUAL.times(variety)?)?),
+            Self::Reach => Task::Reach(Box::new(Reach::new(Variety::USUAL.times(variety)?)?)),
         })
     }
 }
