@@ -330,24 +330,12 @@ impl<E: Environment> Trainer<E> {
                     },
                     batch: batch.len(),
                 };
-                let mut pieces: Vec<Piece> = batch
-                    .par_chunks(PIECE)
-                    .map(|piece| lesson.slopes(piece))
-                    .collect();
-                let (sum, rest) = pieces.split_at_mut(1);
-                let sum = &mut sum[0];
-                for piece in rest {
-                    add(&mut sum.policy, &piece.policy);
-                    add(&mut sum.widths, &piece.widths);
-                    add(&mut sum.critic, &piece.critic);
-                    sum.divergence += piece.divergence;
-                    sum.value_error += piece.value_error;
-                }
+                let mut sum = lesson.whole(batch);
                 let share = batch.len() as f64 / order.len() as f64;
                 totals.0 += sum.divergence * share;
                 totals.1 += sum.value_error * share;
                 self.follow(sum.divergence);
-                self.improve(sum)?;
+                self.improve(&mut sum)?;
             }
             last = totals;
         }
@@ -357,10 +345,11 @@ impl<E: Environment> Trainer<E> {
     /// Cambia el ritmo según lo que se esté moviendo la política.
     fn follow(&mut self, divergence: f64) {
         let wanted = self.config.divergence;
+        // Quien empieza fuera de los límites no vuelve a ellos por ir hacia el otro lado.
         if divergence > 2.0 * wanted {
-            self.rate = (self.rate / 1.5).max(SLOWEST);
+            self.rate = (self.rate / 1.5).max(SLOWEST).min(self.rate);
         } else if divergence < 0.5 * wanted {
-            self.rate = (self.rate * 1.5).min(FASTEST);
+            self.rate = (self.rate * 1.5).min(FASTEST).max(self.rate);
         }
     }
 
@@ -387,6 +376,24 @@ impl<E: Environment> Trainer<E> {
 }
 
 impl Lesson<'_> {
+    /// Las derivadas del reparto entero.
+    fn whole(&self, batch: &[usize]) -> Piece {
+        let mut pieces: Vec<Piece> = batch
+            .par_chunks(PIECE)
+            .map(|piece| self.slopes(piece))
+            .collect();
+        // Siempre en el mismo orden: sumar decimales en otro daría otro resultado.
+        let mut sum = pieces.remove(0);
+        for piece in pieces {
+            add(&mut sum.policy, &piece.policy);
+            add(&mut sum.widths, &piece.widths);
+            add(&mut sum.critic, &piece.critic);
+            sum.divergence += piece.divergence;
+            sum.value_error += piece.value_error;
+        }
+        sum
+    }
+
     /// Las derivadas de una pieza, ya repartidas entre todas las muestras.
     fn slopes(&self, piece: &[usize]) -> Piece {
         let rollout = self.rollout;
@@ -511,5 +518,351 @@ fn standardize(numbers: &mut [f32]) {
     let deviation = (squares.sum::<f64>() / count).sqrt().max(1e-8);
     for x in numbers {
         *x = ((f64::from(*x) - mean) / deviation) as f32;
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use mn_physics::WorldError;
+
+    use super::*;
+    use crate::Outcome;
+
+    /// Lo que ve cambia sin parar, premia una acción y castiga la otra, y acaba de las dos maneras.
+    #[derive(Debug, Clone, Default)]
+    struct Drift {
+        step: u32,
+        round: u32,
+    }
+
+    impl Environment for Drift {
+        fn observation_size(&self) -> usize {
+            3
+        }
+
+        fn action_size(&self) -> usize {
+            2
+        }
+
+        fn longest_episode(&self) -> u32 {
+            6
+        }
+
+        fn reset(&mut self, random: &mut Random, sight: &mut [f32]) -> Result<(), WorldError> {
+            self.step = 0;
+            self.round += 1;
+            sight.fill_with(|| random.normal() as f32);
+            Ok(())
+        }
+
+        fn step(
+            &mut self,
+            action: &[f32],
+            random: &mut Random,
+            sight: &mut [f32],
+        ) -> Result<Outcome, WorldError> {
+            self.step += 1;
+            sight.fill_with(|| random.between(-2.0, 5.0) as f32);
+            let end = if self.round.is_multiple_of(2) {
+                End::Failed
+            } else {
+                End::TimeUp
+            };
+            Ok(Outcome {
+                reward: 3.0 * action[0] - action[1] + 1.0,
+                end: (self.step == 6).then_some(end),
+            })
+        }
+    }
+
+    fn trainer(copies: usize, config: Config) -> Trainer<Drift> {
+        Trainer::new(vec![Drift::default(); copies], config, 5).unwrap()
+    }
+
+    fn close(a: f32, b: f64, tolerance: f64) -> bool {
+        (f64::from(a) - b).abs() <= tolerance * (1.0 + b.abs())
+    }
+
+    /// Unas cuantas operaciones en f32.
+    const ROUNDING: f64 = 1e-5;
+
+    #[test]
+    fn exploring_writes_down_what_happened() {
+        let config = Config {
+            horizon: 1,
+            width: 0.5,
+            ..Config::default()
+        };
+        let mut trainer = trainer(200, config);
+        let mut tape = Tape::default();
+        let (mut earned, mut earnings) = (vec![0.0; 200], Normalizer::new(1));
+        let mut ends = (0, 0);
+        let mut draws = Vec::new();
+        for step in 1..=14 {
+            let before = trainer.fleet.observations().to_vec();
+            let episodes = trainer.explore().unwrap();
+            assert_eq!(trainer.steps, step * 200);
+            assert_eq!(episodes.len(), trainer.fleet.finished().count());
+
+            // Con un solo paso por vuelta, lo que normaliza es todavía lo que se usó.
+            let (mut sights, mut finals) = (Vec::new(), Vec::new());
+            trainer.policy.sight.apply(&before, &mut sights);
+            trainer
+                .policy
+                .sight
+                .apply(trainer.fleet.finals(), &mut finals);
+            assert_eq!(trainer.rollout.sights, sights);
+            let values = trainer.critic.forward(&sights, &mut tape).to_vec();
+            let final_values = trainer.critic.forward(&finals, &mut tape).to_vec();
+            let means = trainer.policy.network.forward(&sights, &mut tape).to_vec();
+            assert_eq!(trainer.rollout.means, means);
+
+            let outcomes: Vec<_> = trainer.fleet.outcomes().collect();
+            for (earned, (reward, _)) in earned.iter_mut().zip(&outcomes) {
+                *earned = 0.99 * *earned + f64::from(*reward);
+                earnings.learn(&[*earned as f32]);
+            }
+            for (copy, (reward, end)) in outcomes.into_iter().enumerate() {
+                let moment = trainer.rollout.moments[copy];
+                assert_eq!((moment.end, moment.value), (end, values[copy]));
+                let expected = f64::from(reward) / earnings.deviation(0);
+                assert!(close(moment.reward, expected, ROUNDING));
+                match end {
+                    Some(End::TimeUp) => {
+                        ends.0 += 1;
+                        assert_eq!(moment.final_value, final_values[copy]);
+                    }
+                    Some(End::Failed) => ends.1 += 1,
+                    None => {}
+                }
+                if end.is_some() {
+                    earned[copy] = 0.0;
+                }
+                let (mean, action) = (
+                    &means[copy * 2..][..2],
+                    &trainer.rollout.actions[copy * 2..][..2],
+                );
+                let chance = log_chance(mean, &trainer.policy.log_widths, action);
+                assert_eq!(trainer.rollout.log_chances[copy], chance);
+                draws.extend((0..2).map(|i| f64::from(action[i] - mean[i]) / 0.5));
+            }
+        }
+        assert!(ends.0 > 200 && ends.1 > 100, "{ends:?}");
+        // 5600 tiradas: la media se aparta 1/√5600 = 0.013 y la varianza √(2/5600) = 0.019. Se dejan cinco veces.
+        let mean = draws.iter().sum::<f64>() / 5600.0;
+        let variance = draws.iter().map(|z| z * z).sum::<f64>() / 5600.0;
+        assert_eq!(draws.len(), 5600);
+        assert!(
+            mean.abs() < 0.067 && (variance - 1.0).abs() < 0.095,
+            "{mean} {variance}"
+        );
+    }
+
+    #[test]
+    fn judging_goes_copy_by_copy() {
+        let mut trainer = trainer(5, Config::default());
+        // La segunda vuelta no puede arrastrar nada de la primera.
+        for _ in 0..2 {
+            trainer.explore().unwrap();
+            trainer.judge();
+        }
+        assert_eq!(trainer.rollout.moments.len(), 5 * 32);
+        let mut sights = Vec::new();
+        trainer
+            .policy
+            .sight
+            .apply(trainer.fleet.observations(), &mut sights);
+        let next = forward(&trainer.critic, &sights);
+        let rule = Advantages {
+            discount: 0.99,
+            smoothing: 0.95,
+        };
+        let rollout = &trainer.rollout;
+        let mut raw = vec![0.0; 5 * 32];
+        for copy in 0..5 {
+            let moments: Vec<Moment> = (0..32).map(|t| rollout.moments[t * 5 + copy]).collect();
+            for (t, advantage) in rule.of(&moments, next[copy]).into_iter().enumerate() {
+                raw[t * 5 + copy] = advantage;
+                let expected = f64::from(moments[t].value + advantage);
+                assert!(close(rollout.returns[t * 5 + copy], expected, ROUNDING));
+            }
+        }
+        standardize(&mut raw);
+        assert_eq!(rollout.advantages, raw);
+    }
+
+    #[test]
+    fn standardized_numbers_have_mean_zero_and_deviation_one() {
+        // Media 5 y desviación 2.
+        let mut numbers = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
+        standardize(&mut numbers);
+        assert_eq!(numbers, [-1.5, -0.5, -0.5, -0.5, 0.0, 0.0, 1.0, 2.0]);
+        let mut same = [3.0; 4];
+        standardize(&mut same);
+        assert_eq!(same, [0.0; 4]);
+    }
+
+    #[test]
+    fn a_batch_is_the_average_of_its_samples() {
+        let config = Config {
+            curiosity: 0.01,
+            ..Config::default()
+        };
+        let mut trainer = trainer(20, config);
+        trainer.explore().unwrap();
+        trainer.judge();
+        // Se mueve la política para que las probabilidades de antes y de ahora no sean las mismas.
+        let old_widths = trainer.policy.log_widths.clone();
+        trainer.policy.log_widths = vec![-0.1, 0.05];
+        for x in trainer.policy.network.parameters_mut() {
+            *x *= 1.1;
+        }
+        let trial = Trial {
+            clip: 0.2,
+            curiosity: 0.01,
+        };
+        let lesson = |batch| Lesson {
+            policy: &trainer.policy,
+            critic: &trainer.critic,
+            rollout: &trainer.rollout,
+            old_widths: &old_widths,
+            trial,
+            batch,
+        };
+        // Son tres piezas, y desordenadas.
+        let batch: Vec<usize> = (0..600).map(|i| i * 7 % 640).collect();
+        let whole = lesson(600).whole(&batch);
+
+        let mut tape = Tape::default();
+        let rollout = &trainer.rollout;
+        let mut policy = vec![0.0; whole.policy.len()];
+        let (mut widths, mut critic) = (vec![0.0; 2], vec![0.0; whole.critic.len()]);
+        let (mut apart, mut error) = (0.0, 0.0);
+        for &index in &batch {
+            let sight = &rollout.sights[index * 3..][..3];
+            let network = &trainer.policy.network;
+            let means = network.forward(sight, &mut tape).to_vec();
+            let sample = Sample {
+                action: &rollout.actions[index * 2..][..2],
+                log_chance: rollout.log_chances[index],
+                advantage: rollout.advantages[index],
+            };
+            let mut slopes = vec![0.0; 2];
+            trial.loss(
+                &means,
+                &trainer.policy.log_widths,
+                sample,
+                &mut slopes,
+                &mut widths,
+            );
+            network.backward(&mut tape, &slopes, &mut policy);
+            let old = (&rollout.means[index * 2..][..2], old_widths.as_slice());
+            apart += divergence(&means, &trainer.policy.log_widths, old) / 600.0;
+            let miss = trainer.critic.forward(sight, &mut tape)[0] - rollout.returns[index];
+            error += f64::from(miss).powi(2) / 600.0;
+            trainer.critic.backward(&mut tape, &[miss], &mut critic);
+        }
+        assert!(apart > 0.001 && error > 0.01);
+        assert!((whole.divergence - apart).abs() < ROUNDING * apart);
+        assert!((whole.value_error - error).abs() < ROUNDING * error);
+        for (found, summed) in [
+            (&whole.policy, &policy),
+            (&whole.widths, &widths),
+            (&whole.critic, &critic),
+        ] {
+            // Seiscientas sumas en f32, que se compensan entre ellas.
+            let largest = summed
+                .iter()
+                .fold(0.0f64, |a, &b| a.max(f64::from(b).abs()))
+                / 600.0;
+            assert!(largest > 1e-4);
+            for (found, summed) in found.iter().zip(summed) {
+                let expected = f64::from(*summed) / 600.0;
+                assert!((f64::from(*found) - expected).abs() < 1e-4 * largest);
+            }
+        }
+    }
+
+    #[test]
+    fn learning_reports_the_average_of_its_batches() {
+        // Tan despacio que las redes no se mueven, y con repartos que no miden lo mismo: 54, 54 y 52.
+        let config = Config {
+            rate: 1e-12,
+            minibatches: 3,
+            ..Config::default()
+        };
+        let mut trainer = trainer(5, config);
+        trainer.explore().unwrap();
+        trainer.judge();
+        // Los sesgos de la última capa son los últimos parámetros: se mueven los dos centros 0.3.
+        let parameters = trainer.policy.network.parameters_mut();
+        let last = parameters.len() - 2;
+        for bias in &mut parameters[last..] {
+            *bias += 0.3;
+        }
+        let (apart, error) = trainer.learn().unwrap();
+        // Dos campanas de ancho uno apartadas 0.3: 0.3²/2 cada una.
+        assert!((apart - 0.09).abs() < ROUNDING, "{apart}");
+        let rollout = &trainer.rollout;
+        let pairs = rollout.moments.iter().zip(&rollout.returns);
+        let squares = pairs.map(|(moment, back)| f64::from(moment.value - back).powi(2));
+        let expected = squares.sum::<f64>() / 160.0;
+        assert!(
+            (error - expected).abs() < ROUNDING * expected,
+            "{error} {expected}"
+        );
+    }
+
+    #[test]
+    fn the_rate_follows_the_divergence() {
+        let mut trainer = trainer(1, Config::default());
+        let mut after = |rate: f64, divergence: f64| {
+            trainer.rate = rate;
+            trainer.follow(divergence);
+            trainer.rate
+        };
+        // Se busca 0.01: por debajo de la mitad acelera, por encima del doble frena.
+        let rate = 1e-3;
+        for (divergence, expected) in [
+            (0.0, 1.5e-3),
+            (0.0049, 1.5e-3),
+            (0.005, rate),
+            (0.01, rate),
+            (0.02, rate),
+            (0.0201, rate / 1.5),
+            (1.0, rate / 1.5),
+        ] {
+            assert_eq!(after(rate, divergence), expected, "{divergence}");
+        }
+        assert_eq!(after(FASTEST, 0.0), FASTEST);
+        assert_eq!(after(SLOWEST, 1.0), SLOWEST);
+        assert_eq!(after(1e-12, 1.0), 1e-12);
+        assert_eq!(after(0.5, 0.0), 0.5);
+    }
+
+    #[test]
+    fn many_samples_go_through_the_network_like_one() {
+        let trainer = trainer(1, Config::default());
+        let mut random = Random::new(1, 0);
+        let inputs: Vec<f32> = (0..3 * 600).map(|_| random.normal() as f32).collect();
+        let network = &trainer.policy.network;
+        assert_eq!(
+            forward(network, &inputs),
+            network.forward(&inputs, &mut Tape::default())
+        );
+    }
+
+    #[test]
+    fn the_report_gives_the_average_width() {
+        let mut trainer = trainer(
+            4,
+            Config {
+                rate: 1e-12,
+                ..Config::default()
+            },
+        );
+        trainer.policy.log_widths = vec![0.5f32.ln(), 0.25f32.ln()];
+        assert!((trainer.iterate().unwrap().width - 0.375).abs() < 1e-6);
     }
 }
