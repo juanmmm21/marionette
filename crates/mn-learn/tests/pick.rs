@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use mn_learn::tasks::{Pick, Start, Variety};
-use mn_learn::{Audit, Environment, Random};
+use mn_learn::{Audit, End, Environment, Random};
 use mn_math::Vec3;
 
 const SIZE: usize = 41;
@@ -174,4 +174,112 @@ fn it_sees_the_cube_from_the_hand() {
             before = cube;
         }
     }
+}
+
+#[test]
+fn it_is_paid_for_what_was_decided() {
+    let near = |distance: f64, scale: f64| 1.0 - (distance / scale).tanh();
+    let mut task = Pick::new(Variety::USUAL, Start::Beginning).unwrap();
+    assert_eq!(task.longest_episode(), 400);
+    let mut random = Random::new(4, 0);
+    let mut sight = vec![0.0; SIZE];
+    let (mut carried, mut left) = (0, 0);
+    for _ in 0..12 {
+        task.reset(&mut random, &mut sight).unwrap();
+        let start = task.cube().position;
+        let mut resting = 0;
+        for step in 0..400 {
+            let action = by_hand(&task, step, start);
+            let outcome = task.step(&action, &mut random, &mut sight).unwrap();
+            let end = (step == 399).then_some(End::TimeUp);
+            assert_eq!(outcome.end, end);
+
+            let (tool, cube) = (task.tool(), task.cube().position);
+            let away = cube - Pick::goal();
+            let placed = away.x.hypot(away.y) < 0.025 && away.z.abs() < 0.004;
+            let (gripped, touched) = (sight[38] == 1.0, sight[39] == 1.0);
+            assert_eq!(sight[40] == 1.0, placed);
+            assert!(touched || !gripped);
+            let up = cube.z - 0.02;
+            // En el aire solo lo pueden sostener los dos dedos.
+            if (150..180).contains(&step) && up > 0.03 {
+                assert!(gripped);
+            }
+            let reach = (cube - tool).norm();
+            let earned = if placed {
+                let free = if touched { 0.0 } else { 0.5 };
+                left += 1;
+                1.2 + free + 0.3 * (reach / 0.08).min(1.0)
+            } else {
+                let holding = if gripped { 1.0 } else { 0.0 };
+                let lift = holding * (up.max(0.0) / 0.06).min(1.0);
+                carried += u32::from(lift > 0.0);
+                0.2 * near(reach, 0.1)
+                    + 0.1 * holding
+                    + lift * (0.3 + 0.5 * near(away.norm(), 0.15))
+            };
+            let abrupt: f64 = action[..4]
+                .iter()
+                .map(|&a| f64::from(a.clamp(-1.0, 1.0)).powi(2))
+                .sum();
+            let expected = earned - 0.01 * abrupt;
+            assert!(
+                (f64::from(outcome.reward) - expected).abs() < 1e-6,
+                "{} {expected}",
+                outcome.reward
+            );
+            resting = if placed && !touched { resting + 1 } else { 0 };
+            assert_eq!(task.solved(), resting >= 25);
+        }
+    }
+    println!("carried {carried} left {left}");
+    assert!(carried > 500 && left > 500);
+}
+
+#[test]
+fn fingers_that_close_on_nothing_hold_nothing() {
+    let mut task = Pick::new(Variety::NONE, Start::Beginning).unwrap();
+    let mut random = Random::new(5, 0);
+    let mut sight = vec![0.0; SIZE];
+    task.reset(&mut random, &mut sight).unwrap();
+    for _ in 0..50 {
+        task.step(&[0.0, 0.0, 0.0, 0.0, -1.0], &mut random, &mut sight)
+            .unwrap();
+        assert_eq!(sight[38..41], [0.0; 3]);
+    }
+    // Y se han cerrado de verdad.
+    assert!(task.robot().state().positions[4] < 0.002);
+}
+
+#[test]
+fn cubes_and_hands_start_all_over_the_table() {
+    let mut task = Pick::new(Variety::USUAL, Start::Beginning).unwrap();
+    let mut random = Random::new(6, 0);
+    let mut sight = vec![0.0; SIZE];
+    // Distancia y ángulo del cubo, y altura de la mano sobre él.
+    let limits = [(0.14, 0.27), (-0.7, 2.4), (0.08, 0.2)];
+    let mut seen = [(f64::INFINITY, f64::NEG_INFINITY); 3];
+    let mut turned = 0.0f64;
+    for _ in 0..1000 {
+        task.reset(&mut random, &mut sight).unwrap();
+        let (cube, tool) = (task.cube(), task.tool());
+        let place = cube.position;
+        let numbers = [
+            place.x.hypot(place.y),
+            place.y.atan2(place.x),
+            tool.z - 0.02,
+        ];
+        for (seen, number) in seen.iter_mut().zip(numbers) {
+            *seen = (seen.0.min(number), seen.1.max(number));
+        }
+        let edge = cube.orientation.to_rotation() * Vec3::X;
+        assert!(edge.y >= 0.0);
+        turned = turned.max(edge.y.atan2(edge.x));
+    }
+    for ((least, most), (low, high)) in seen.into_iter().zip(limits) {
+        let near = 0.02 * (high - low);
+        assert!(least > low - 1e-9 && least < low + near, "{least} {low}");
+        assert!(most < high + 1e-9 && most > high - near, "{most} {high}");
+    }
+    assert!(turned > 3.0);
 }

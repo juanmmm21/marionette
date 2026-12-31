@@ -197,3 +197,100 @@ fn lying_down_is_a_failure() {
         assert!(!task.solved());
     }
 }
+
+#[test]
+fn it_is_paid_for_what_was_decided() {
+    const FEET: [&str; 4] = [
+        "front_left_foot",
+        "front_right_foot",
+        "rear_left_foot",
+        "rear_right_foot",
+    ];
+    let (mut task, mut random, mut sight) = start(Variety::USUAL, 7);
+    let feet = FEET.map(|name| task.robot().model().find_link(name).unwrap());
+    let places = |task: &Walk| feet.map(|foot| task.robot().link_pose(foot).translation);
+    // Cuántas veces se ha pagado algo, un paso dado y un pie que resbala.
+    let (mut paid, mut steps, mut slides) = (0, 0, 0);
+    let mut flat = 0;
+    for episode in 0..40 {
+        task.reset(&mut random, &mut sight).unwrap();
+        let order = if episode % 4 == 0 {
+            Order::default()
+        } else {
+            Order {
+                forward: random.between(-0.1, 0.1),
+                sideways: random.between(-0.1, 0.1),
+                turn: random.between(-0.3, 0.3),
+            }
+        };
+        task.set_order(order);
+        let (mut last, mut before) = ([0.0f32; 12], places(&task));
+        // Pasos de control que lleva cada pie en el aire.
+        let mut flying = [0u32; 4];
+        for _ in 0..240 {
+            let action: [f32; 12] = std::array::from_fn(|i| {
+                (0.8 * last[i] + random.between(-0.4, 0.4) as f32).clamp(-1.0, 1.0)
+            });
+            let outcome = task.step(&action, &mut random, &mut sight).unwrap();
+
+            let doing = task.doing();
+            let missed =
+                (doing.forward - order.forward).powi(2) + (doing.sideways - order.sideways).powi(2);
+            let matching =
+                (-25.0 * missed).exp() + 0.5 * (-6.25 * (doing.turn - order.turn).powi(2)).exp();
+            let velocity = task.robot().state().base.unwrap().velocity;
+            let rocking = velocity.angular.x.powi(2) + velocity.angular.y.powi(2);
+            // El cuadrado del seno de lo que se inclina.
+            let leaning = 1.0 - f64::from(sight[2]).powi(2);
+            let effort: f64 = (0..12)
+                .map(|motor| task.robot().motor_effort(motor).powi(2))
+                .sum();
+            let mut feet_pay = 0.0;
+            let now = places(&task);
+            for leg in 0..4 {
+                if sight[12 + leg] == 0.0 {
+                    flying[leg] += 1;
+                    continue;
+                }
+                if flying[leg] == 0 {
+                    let slide = (now[leg] - before[leg]) * 50.0;
+                    feet_pay -= 0.3 * (slide.x.powi(2) + slide.y.powi(2));
+                    slides += u32::from(slide.x.hypot(slide.y) > 0.05);
+                } else if order != Order::default() {
+                    // Una décima en el aire es lo justo, y más de tres no se pagan.
+                    feet_pay += 2.0 * (f64::from(flying[leg].min(15)) / 50.0 - 0.1);
+                    steps += 1;
+                }
+                flying[leg] = 0;
+            }
+            let abrupt: f64 = (0..12)
+                .map(|i| f64::from(action[i] - last[i]).powi(2))
+                .sum();
+            let expected = matching + feet_pay
+                - velocity.linear.z.powi(2)
+                - 0.02 * rocking
+                - 2.0 * leaning
+                - 0.002 * effort
+                - 0.02 * abrupt;
+            // Lo que se ve va en `f32`, y de ahí salen las diferencias.
+            assert!(
+                (f64::from(outcome.reward) - expected.max(0.0)).abs() < 1e-5,
+                "{} {expected}",
+                outcome.reward
+            );
+            paid += u32::from(expected > 0.0);
+            (last, before) = (action, now);
+            if sight[2] < 0.5 {
+                assert_eq!(outcome.end, Some(End::Failed));
+            }
+            if outcome.end.is_some() {
+                // Sin volcar también se cae: basta con que el tronco toque el suelo.
+                flat += u32::from(sight[2] > 0.5);
+                break;
+            }
+        }
+    }
+    println!("paid {paid} steps {steps} slides {slides} flat {flat}");
+    assert!(flat > 0);
+    assert!(paid > 500 && steps > 50 && slides > 50);
+}
