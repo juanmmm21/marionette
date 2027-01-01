@@ -288,6 +288,42 @@ fn a_joint_put_beyond_its_stop_comes_back_without_speed() {
     }
 }
 
+#[test]
+fn a_stop_that_is_no_longer_needed_lets_go() {
+    // Dos carros de un kilo, el segundo subido al primero, y cada uno más allá de su tope. Traer el segundo a su
+    // sitio se apoya en el primero y lo lleva más adentro del suyo: ese tope no tiene que empujar nada.
+    let out = 0.01;
+    let rail = |lower, upper| JointKind::Prismatic {
+        axis: UnitVec3::X,
+        limits: JointLimits::new(lower, upper),
+    };
+    let weight = body(1.0, Vec3::ZERO, 0.1);
+    let model = chain(
+        BOLTED,
+        RigidInertia::ZERO,
+        &[
+            ("first", rail(0.0, f64::INFINITY), Vec3::ZERO, weight),
+            ("second", rail(f64::NEG_INFINITY, 0.0), Vec3::ZERO, weight),
+        ],
+    );
+    let mut simulation = Solo::new(model, Settings::new(DT)).unwrap();
+    simulation
+        .state_mut()
+        .positions
+        .copy_from_slice(&[-out, 4.0 * out]);
+    run(&mut simulation, 1);
+    // El centro de masas no se mueve: −1 + 4/2 = 1.
+    assert_close(simulation.state().positions[0], out, 1e-12);
+    assert_close(simulation.state().positions[1], 0.0, 1e-12);
+    assert!(
+        simulation
+            .state()
+            .velocities
+            .iter()
+            .all(|v| v.abs() < 1e-12)
+    );
+}
+
 /// Un lazo de posición sobre un carro es un muelle con amortiguador: su solución es de libro.
 #[test]
 fn a_position_loop_moves_a_cart_like_a_spring() {
