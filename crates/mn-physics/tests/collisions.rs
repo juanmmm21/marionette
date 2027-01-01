@@ -106,6 +106,34 @@ fn shapes_rest_on_the_ground() {
 }
 
 #[test]
+fn what_is_just_at_the_margin_does_not_count() {
+    // Con números que no se redondean.
+    for (height, count) in [(0.75, 0), (0.75 - 1e-9, 1)] {
+        let found = collide_plane(BALL, at(0.0, 0.0, height), Plane::GROUND, 0.25);
+        assert_eq!(found.contacts().len(), count);
+    }
+}
+
+#[test]
+fn sticks_almost_as_long_hold_each_other_by_their_ends() {
+    // La primera asoma dos centímetros por cada punta. Sus puntas aguantan mejor que lo que hay enfrente de las
+    // de la otra.
+    let short = Shape::Capsule {
+        radius: 0.2,
+        half_length: 0.98,
+    };
+    let found = collide(PILL, at(0.4, 0.0, 0.0), short, at(0.0, 0.0, 0.0), MARGIN);
+    let gap = 0.4f64.hypot(0.02) - 0.4;
+    let end = |side: f64| {
+        let normal = v(0.4, 0.0, 0.02 * side) * 0.4f64.hypot(0.02).recip();
+        let point = v(0.0, 0.0, 0.98 * side) + normal * (0.2 + 0.5 * gap);
+        (point, normal, gap)
+    };
+    let middle = (v(0.2, 0.0, 0.0), Vec3::X, 0.0);
+    assert_contacts(&found, &[middle, end(1.0), end(-1.0)]);
+}
+
+#[test]
 fn a_plane_can_be_a_ramp() {
     let normal = UnitVec3::new(v(-1.0, 0.0, 1.0)).unwrap();
     let ramp = Plane {

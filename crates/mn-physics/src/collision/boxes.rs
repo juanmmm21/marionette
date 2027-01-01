@@ -246,3 +246,22 @@ impl Polygon {
         result
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_corner_on_the_cut_counts_once() {
+        let corner = |x: f64, y: f64| Vec3::new(x, y, 0.0);
+        let diamond = Polygon::new([
+            corner(2.0, 0.0),
+            corner(1.0, 1.0),
+            corner(0.0, 0.0),
+            corner(1.0, -1.0),
+        ]);
+        let left = diamond.cut(Vec3::X, 1.0);
+        let expected = [corner(1.0, 1.0), corner(0.0, 0.0), corner(1.0, -1.0)];
+        assert_eq!(left.corners(), expected);
+    }
+}
