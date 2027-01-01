@@ -2,7 +2,7 @@
 
 **A robot simulator written from scratch in Rust: the physics, the training and the networks. Robots learn on their own to walk, hop and handle things, and then do it in the browser, where anybody can push them.**
 
-**Try it live at [mrtz.app/marionette](https://mrtz.app/marionette/)**: nothing to install, and everything runs in your browser. The page is in Spanish.
+**Try it live at [mrtz.app/marionette](https://mrtz.app/marionette/)**: nothing to install, and everything runs in your browser. The page speaks English and Spanish.
 
 ![The quadruped walking in the page, with a pad to steer it and a selector of how long it has practised](docs/screenshots/walk.png)
 
