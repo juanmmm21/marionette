@@ -3,7 +3,7 @@
 
 use std::f64::consts::PI;
 
-use mn_learn::tasks::{CartPole, Pendulum};
+use mn_learn::tasks::{CartPole, Exhibit, Hop, Pendulum, SECONDS_PER_ACTION, Variety};
 use mn_learn::{End, Environment, Outcome, Random};
 
 /// Un episodio entero con lo que diga `policy` a partir de lo que ve.
@@ -143,6 +143,7 @@ fn a_pole_falls_alone_and_stands_with_help() {
         });
         assert_eq!(helped.len(), 500, "seed {seed}");
         assert_eq!(helped.last().unwrap().end, Some(End::TimeUp));
+        assert!(task.solved());
     }
     // Sin parar de empujar, el palo se cae hacia atrás enseguida.
     let pushed = play(&mut task, 0, |_| 1.0);
@@ -217,4 +218,53 @@ fn a_cart_pole_starts_as_its_equation_says() {
         (gained / expected - 1.0).abs() < 0.02,
         "{gained} {expected}"
     );
+}
+
+#[test]
+fn a_pendulum_is_solved_standing_and_still() {
+    let mut task = Pendulum::new().unwrap();
+    assert_eq!(task.longest_episode(), 200);
+    let mut random = Random::new(3, 0);
+    let mut sight = [0.0; 3];
+    // De pie y quieto, de pie pero con prisa, quieto pero caído, y ninguna de las dos.
+    let mut seen = [[0; 2]; 2];
+    for _ in 0..5000 {
+        task.reset(&mut random, &mut sight).unwrap();
+        let (upright, still) = (task.angle().abs() < 0.1, task.speed().abs() < 0.5);
+        assert_eq!(task.solved(), upright && still);
+        seen[usize::from(upright)][usize::from(still)] += 1;
+    }
+    assert!(seen.iter().flatten().all(|&times| times > 20), "{seen:?}");
+}
+
+#[test]
+fn a_cart_pole_is_solved_if_it_lasts_to_the_end() {
+    let mut task = CartPole::new().unwrap();
+    assert_eq!(task.longest_episode(), 500);
+    let mut random = Random::new(1, 0);
+    let mut sight = [0.0; 4];
+    // Recién empezado está de pie y en su sitio, pero aún no ha aguantado nada.
+    task.reset(&mut random, &mut sight).unwrap();
+    assert!(!task.solved());
+    // Dejar caer el palo sin moverse del sitio, o llevarlo de pie fuera de la pista, tampoco vale por mucho que
+    // dure.
+    for leaves in [false, true] {
+        task.reset(&mut random, &mut sight).unwrap();
+        for _ in 0..530 {
+            let (lean, speed, fall) = (0.209 * sight[1], 2.0 * sight[2], 2.0 * sight[3]);
+            let push = (2.0 * (speed - 1.0) + 30.0 * lean + 6.0 * fall) / 10.0;
+            let action = [if leaves { push } else { 0.0 }];
+            task.step(&action, &mut random, &mut sight).unwrap();
+        }
+        let (place, lean) = task.position();
+        assert_eq!((place.abs() > 2.4, lean.abs() > 0.209), (leaves, !leaves));
+        assert!(!task.solved());
+    }
+}
+
+#[test]
+fn robots_decide_fifty_times_a_second() {
+    assert_eq!(SECONDS_PER_ACTION, 0.02);
+    // Y quien no busca un punto no dice que lo haya en el origen.
+    assert_eq!(Hop::new(Variety::USUAL).unwrap().target(), None);
 }
