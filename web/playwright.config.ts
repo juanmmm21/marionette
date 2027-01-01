@@ -8,7 +8,13 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 2 : 4,
   reporter: process.env.CI ? 'github' : 'list',
-  use: { baseURL: 'http://localhost:4180', actionTimeout: 5_000, trace: 'retain-on-failure' },
+  use: {
+    baseURL: 'http://localhost:4180',
+    actionTimeout: 5_000,
+    trace: 'retain-on-failure',
+    // Las pruebas buscan los botones por su nombre en español; las del inglés lo piden ellas.
+    locale: 'es-ES',
+  },
   projects: [
     {
       name: 'chromium',

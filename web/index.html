@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="Robots que han aprendido solos a moverse, simulados en el navegador con un motor de física propio"
+      content="Robots that learned to move on their own, simulated in the browser with a physics engine written from scratch"
     />
     <link rel="canonical" href="https://mrtz.app/marionette/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -17,78 +17,126 @@
   <body>
     <header>
       <h1>marionette</h1>
+      <button id="language" type="button" data-text="other" hidden></button>
       <fieldset id="robots">
-        <legend class="unseen">Qué hace el robot</legend>
+        <legend class="unseen" data-text="tasks">What the robot does</legend>
       </fieldset>
     </header>
 
     <main>
-      <canvas id="view" tabindex="0" role="img" aria-label="Simulador de robots en 3D"></canvas>
+      <canvas
+        id="view"
+        tabindex="0"
+        role="img"
+        aria-label="3D robot simulator"
+        data-label="view"
+      ></canvas>
 
       <p id="hint" hidden></p>
       <p id="notice" role="alert" hidden></p>
 
-      <section id="orders" aria-label="Mando" hidden>
-        <div id="pad" class="pad" title="Mando (W A S D)">
+      <section id="orders" aria-label="Steering" data-label="orders" hidden>
+        <div id="pad" class="pad" title="Pad (W A S D)" data-title="padKeys">
           <span class="knob"></span>
-          <input id="ahead" aria-label="Avance" type="range" min="-1" max="1" step="0.01" />
-          <input id="side" aria-label="Giro" type="range" min="-1" max="1" step="0.01" />
+          <input
+            id="ahead"
+            aria-label="Forward speed"
+            data-label="ahead"
+            type="range"
+            min="-1"
+            max="1"
+            step="0.01"
+          />
+          <input
+            id="side"
+            aria-label="Turn"
+            data-label="side"
+            type="range"
+            min="-1"
+            max="1"
+            step="0.01"
+          />
         </div>
         <label id="pace" class="dial">
-          <span>Velocidad</span>
+          <span data-text="speed">Speed</span>
           <output id="speed-value" aria-live="off"></output>
-          <input id="speed" aria-label="Velocidad" type="range" min="0.4" max="1" step="0.05" />
+          <input
+            id="speed"
+            aria-label="Speed"
+            data-label="speed"
+            type="range"
+            min="0.4"
+            max="1"
+            step="0.05"
+          />
         </label>
       </section>
 
-      <section id="school" aria-label="Aprendizaje" hidden>
+      <section id="school" aria-label="Learning" data-label="school" hidden>
         <p id="marks" aria-live="polite"></p>
         <fieldset id="levels">
-          <legend class="unseen">Tiempo de práctica</legend>
+          <legend class="unseen" data-text="levels">Practice time</legend>
         </fieldset>
       </section>
 
-      <section id="controls" aria-label="Simulación" hidden>
+      <section id="controls" aria-label="Simulation" data-label="simulation" hidden>
         <button
           id="reset"
           class="icon"
           type="button"
-          aria-label="Empezar de nuevo"
-          title="Empezar de nuevo (R)"
+          aria-label="Start over"
+          data-label="reset"
+          title="Start over (R)"
+          data-title="resetKey"
         ></button>
         <button id="play" class="icon main" type="button"></button>
         <button
           id="step"
           class="icon"
           type="button"
-          aria-label="Avanzar 10 milésimas"
-          title="Avanzar 10 milésimas (.)"
+          aria-label="Advance 10 milliseconds"
+          data-label="step"
+          title="Advance 10 milliseconds (.)"
+          data-title="stepKey"
         ></button>
-        <output id="time" aria-live="off" aria-label="Tiempo simulado"></output>
-        <button id="motors" class="switch" type="button" aria-pressed="true">Motores</button>
+        <output id="time" aria-live="off" aria-label="Simulated time" data-label="time"></output>
+        <button id="motors" class="switch" type="button" aria-pressed="true" data-text="motors">
+          Motors
+        </button>
         <button
           id="more"
           class="icon"
           type="button"
-          aria-label="Ajustes"
-          title="Ajustes"
+          aria-label="Settings"
+          data-label="settings"
+          title="Settings"
+          data-title="settings"
           aria-expanded="false"
           aria-controls="panel"
         ></button>
       </section>
 
-      <section id="panel" aria-label="Ajustes" hidden>
+      <section id="panel" aria-label="Settings" data-label="settings" hidden>
         <label class="dial">
-          <span>Gravedad</span>
+          <span data-text="gravity">Gravity</span>
           <output id="gravity-value" aria-live="off"></output>
-          <input id="gravity" aria-label="Gravedad" type="range" min="0" max="25" step="any" />
+          <input
+            id="gravity"
+            aria-label="Gravity"
+            data-label="gravity"
+            type="range"
+            min="0"
+            max="25"
+            step="any"
+          />
         </label>
         <label class="dial">
-          <span>Suelo</span>
+          <span data-text="floor">Floor</span>
           <output id="friction-value" aria-live="off"></output>
           <input
             id="friction"
-            aria-label="Rozamiento del suelo"
+            aria-label="Floor friction"
+            data-label="friction"
             type="range"
             min="0"
             max="1.5"
@@ -96,14 +144,18 @@
           />
         </label>
         <div class="row">
-          <button id="forces" class="switch" type="button" aria-pressed="false">Ver fuerzas</button>
-          <button id="slow" class="switch" type="button" aria-pressed="false">Cámara lenta</button>
+          <button id="forces" class="switch" type="button" aria-pressed="false" data-text="forces">
+            Show forces
+          </button>
+          <button id="slow" class="switch" type="button" aria-pressed="false" data-text="slow">
+            Slow motion
+          </button>
         </div>
-        <button id="shove" class="wide" type="button">Dar un empujón</button>
+        <button id="shove" class="wide" type="button" data-text="shove">Give it a push</button>
       </section>
     </main>
 
-    <noscript>El simulador necesita JavaScript.</noscript>
+    <noscript>The simulator needs JavaScript.</noscript>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

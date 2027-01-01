@@ -1,31 +1,23 @@
+import { TEXTS, type Key, type Language } from './texts';
+
 /** Sitios con una gravedad conocida, en metros por segundo al cuadrado. */
 const PLACES = [
-  { name: 'Ninguna', gravity: 0 },
-  { name: 'Luna', gravity: 1.62 },
-  { name: 'Marte', gravity: 3.71 },
-  { name: 'Tierra', gravity: 9.81 },
-  { name: 'Júpiter', gravity: 24.79 },
+  { name: 'none', gravity: 0 },
+  { name: 'moon', gravity: 1.62 },
+  { name: 'mars', gravity: 3.71 },
+  { name: 'earth', gravity: 9.81 },
+  { name: 'jupiter', gravity: 24.79 },
 ] as const;
 
 /** Lo cerca que hay que estar de uno para que el ratón se quede en él. */
 const PULL = 0.4;
 
 const FLOORS = [
-  { name: 'Hielo', upTo: 0.1 },
-  { name: 'Mojado', upTo: 0.45 },
-  { name: 'Parqué', upTo: 1 },
-  { name: 'Goma', upTo: Infinity },
+  { name: 'ice', upTo: 0.1 },
+  { name: 'wet', upTo: 0.45 },
+  { name: 'wood', upTo: 1 },
+  { name: 'rubber', upTo: Infinity },
 ] as const;
-
-const twoPlaces = new Intl.NumberFormat('es', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-  useGrouping: false,
-});
-
-export function number(value: number): string {
-  return twoPlaces.format(value);
-}
 
 /** La gravedad del sitio conocido más cercano, si lo hay cerca. */
 export function snapGravity(gravity: number): number {
@@ -33,28 +25,55 @@ export function snapGravity(gravity: number): number {
   return place?.gravity ?? gravity;
 }
 
-export function describeGravity(gravity: number): string {
-  const place = PLACES.find((each) => Math.abs(each.gravity - gravity) < 0.005);
-  return place ? `${place.name} ${number(gravity)}` : number(gravity);
-}
-
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 
-/** Lo que ha practicado un robot, con la unidad en la que se entiende. */
-export function describePractice(seconds: number): string {
-  if (seconds < HOUR) return `${Math.max(1, Math.round(seconds / 60))} min`;
-  if (seconds < 2 * DAY) return `${Math.round(seconds / HOUR)} h`;
-  return `${Math.round(seconds / DAY)} días`;
-}
+/** Cómo se dice cada cosa en un idioma. */
+export class Words {
+  readonly language: Language;
+  private readonly twoPlaces: Intl.NumberFormat;
 
-/** Una orden con signo: hacia un lado, hacia el otro o ninguno. */
-export function describeOrder(value: number, more: string, less: string, none: string): string {
-  if (Math.abs(value) < 0.005) return none;
-  return `${value > 0 ? more : less} ${number(Math.abs(value))}`;
-}
+  constructor(language: Language) {
+    this.language = language;
+    this.twoPlaces = new Intl.NumberFormat(language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    });
+  }
 
-export function describeFloor(friction: number): string {
-  const floor = FLOORS.find((each) => friction <= each.upTo);
-  return `${floor?.name ?? ''} ${number(friction)}`;
+  say(key: Key, blanks: Record<string, string | number> = {}): string {
+    return TEXTS[this.language][key].replace(/\{(\w+)\}/g, (blank, name: string) =>
+      String(blanks[name] ?? blank),
+    );
+  }
+
+  number(value: number): string {
+    return this.twoPlaces.format(value);
+  }
+
+  gravity(value: number): string {
+    const place = PLACES.find((each) => Math.abs(each.gravity - value) < 0.005);
+    return place ? `${this.say(place.name)} ${this.number(value)}` : this.number(value);
+  }
+
+  floor(friction: number): string {
+    const floor = FLOORS.find((each) => friction <= each.upTo);
+    return floor ? `${this.say(floor.name)} ${this.number(friction)}` : this.number(friction);
+  }
+
+  /** Lo que ha practicado un robot, con la unidad en la que se entiende. */
+  practice(seconds: number): string {
+    if (seconds < HOUR) {
+      return this.say('minutes', { count: Math.max(1, Math.round(seconds / 60)) });
+    }
+    if (seconds < 2 * DAY) return this.say('hours', { count: Math.round(seconds / HOUR) });
+    return this.say('days', { count: Math.round(seconds / DAY) });
+  }
+
+  /** Una orden con signo: hacia un lado, hacia el otro o ninguno. */
+  order(value: number, more: Key, less: Key, none: Key): string {
+    if (Math.abs(value) < 0.005) return this.say(none);
+    return `${this.say(value > 0 ? more : less)} ${this.number(Math.abs(value))}`;
+  }
 }

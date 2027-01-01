@@ -115,6 +115,18 @@ h1 {
   letter-spacing: -0.015em;
 }
 
+/* Se acierta con el dedo sin que la cabecera crezca. */
+#language {
+  min-width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.625rem auto -0.625rem -0.75rem;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  color: var(--quiet);
+  pointer-events: auto;
+  transition: color 140ms ease-out;
+}
+
 #robots,
 #levels,
 #pace,
@@ -198,6 +210,7 @@ h1 {
   margin: 0;
   color: var(--quiet);
   text-align: center;
+  text-wrap: balance;
 }
 
 #levels {
@@ -432,6 +445,10 @@ button {
 }
 
 @media (hover: hover) {
+  #language:hover {
+    color: var(--ink);
+  }
+
   .icon:not(.main):hover,
   .switch:hover,
   .wide:hover,
@@ -466,6 +483,10 @@ button {
 }
 
 @media (max-width: 30rem) {
+  #language {
+    margin-inline: auto -0.75rem;
+  }
+
   #robots,
   #school,
   #levels {

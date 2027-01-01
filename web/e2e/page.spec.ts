@@ -13,7 +13,7 @@ test.use({ viewport: { width: 960, height: 600 } });
 
 async function open(page: Page): Promise<void> {
   await page.goto('./');
-  await expect(page.getByRole('region', { name: 'Aprendizaje' })).toBeVisible();
+  await expect(page.locator('#school')).toBeVisible();
 }
 
 /** Los segundos que marca el reloj de la simulación. */
@@ -186,27 +186,34 @@ test.describe('con el dedo', () => {
 });
 
 for (const size of SIZES) {
-  test(`a ${size.width}x${size.height} cabe todo y se acierta con el dedo`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await freeze(page);
-    await page.getByRole('button', { name: 'Ajustes' }).click();
-    const targets = page.locator('button:visible, #robots label, #levels label');
-    for (const target of await targets.all()) {
-      await target.scrollIntoViewIfNeeded();
-      const box = await target.boundingBox();
-      if (!box) throw new Error('Un botón visible no tiene sitio');
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
-      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    }
-    // La barra no se sale de su propio marco.
-    const spill = await page
-      .locator('#controls')
-      .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
-    expect(spill).toBeLessThanOrEqual(0);
-  });
+  for (const locale of ['es-ES', 'en-US']) {
+    test.describe(locale, () => {
+      test.use({ locale });
+      test(`a ${size.width}x${size.height} cabe todo y se acierta con el dedo`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        await freeze(page);
+        await page.locator('#more').click();
+        const targets = page.locator('button:visible, #robots label, #levels label');
+        for (const target of await targets.all()) {
+          await target.scrollIntoViewIfNeeded();
+          const box = await target.boundingBox();
+          if (!box) throw new Error('Un botón visible no tiene sitio');
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+        }
+        // La barra no se sale de su propio marco.
+        const spill = await page
+          .locator('#controls')
+          .evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+        expect(spill).toBeLessThanOrEqual(0);
+      });
+    });
+  }
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -341,4 +348,48 @@ test('si falta algo, lo dice', async ({ page, context }) => {
   });
   await old.goto('./');
   await expect(old.getByRole('alert')).toHaveText(/no puede dibujar en 3D/);
+});
+
+test.describe('en inglés', () => {
+  test.use({ locale: 'en-GB' });
+
+  test('habla el idioma del navegador y se puede cambiar sin perder nada', async ({ page }) => {
+    await freeze(page);
+    const html = page.locator('html');
+    const marks = page.locator('#marks');
+    await expect(html).toHaveAttribute('lang', 'en');
+    await page.getByRole('radio', { name: 'Hop' }).check();
+    await expect(page.locator('#hint')).toHaveText(/Choose how fast/);
+    await expect(page.locator('#speed-value')).toHaveText('0.70 m/s');
+    await page.locator('#levels').getByRole('radio').first().check();
+    await expect(marks).toHaveText('With no practice it moves at random.');
+    await page.keyboard.press('.');
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    // Nada se queda sin traducir.
+    await page.locator('#more').click();
+    expect(await page.locator('body').innerHTML()).not.toMatch(/[áéíóú¿¡]/);
+
+    await page.getByRole('button', { name: 'Español' }).click();
+    await expect(html).toHaveAttribute('lang', 'es');
+    await expect(marks).toHaveText('Sin practicar se mueve al azar.');
+    await expect(page.getByRole('radio', { name: 'Saltar' })).toBeChecked();
+    await expect(page.getByRole('slider', { name: 'Gravedad' })).toHaveAttribute(
+      'aria-valuetext',
+      'Tierra 9,81',
+    );
+    expect(await clock(page)).toBeCloseTo(0.01, 6);
+
+    // Lo elegido manda sobre el navegador la próxima vez.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'English' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Andar' })).toBeChecked();
+  });
+
+  test('avisa en inglés si falta algo, y en español si se cambia', async ({ page }) => {
+    await page.route('**/*.wasm', (route) => route.abort());
+    await page.goto('./');
+    await expect(page.getByRole('alert')).toHaveText(/could not be loaded/);
+    await page.getByRole('button', { name: 'Español' }).click();
+    await expect(page.getByRole('alert')).toHaveText(/No se ha podido cargar/);
+  });
 });

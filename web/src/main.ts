@@ -10,53 +10,38 @@ import type { Vector3 } from 'three';
 
 import { Clock } from './clock';
 import type { Grip } from './hand';
+import { keepLanguage, readLanguage } from './language';
 import { Pad } from './pad';
 import { RobotView } from './scene';
 import './styles.css';
+import { TEXTS, type Key } from './texts';
 import load, { Simulation, defaultFriction, defaultGravity, taskNames } from './wasm/mn_wasm';
-import {
-  describeFloor,
-  describeGravity,
-  describeOrder,
-  describePractice,
-  number,
-  snapGravity,
-} from './words';
+import { Words, snapGravity } from './words';
 
 interface Task {
-  title: string;
+  title: Key;
   /** Quién lo hace. */
-  robot: string;
-  hint: string;
+  robot: Key;
+  hint: Key;
   /** Con qué se dirige, si va a algún sitio. */
   orders?: 'pad' | 'pace';
 }
 
-/** Lo que saben hacer los robots del motor, dicho aquí. */
+/** Lo que saben hacer los robots del motor. */
 const TASKS: Record<string, Task> = {
-  walk: {
-    title: 'Andar',
-    robot: 'Cuadrúpedo',
-    hint: 'Dirígelo con el mando. Si lo tocas, lo empujas; si lo arrastras, tiras de él.',
-    orders: 'pad',
-  },
-  hop: {
-    title: 'Saltar',
-    robot: 'Saltador de una pierna',
-    hint: 'Elige a qué velocidad salta. Si lo tocas, lo empujas.',
-    orders: 'pace',
-  },
-  reach: {
-    title: 'Señalar',
-    robot: 'Brazo',
-    hint: 'Arrastra la bola rosa y el brazo irá detrás.',
-  },
-  pick: {
-    title: 'Coger',
-    robot: 'Brazo',
-    hint: 'Lleva el cubo rosa al pedestal. Cámbialo de sitio o quítaselo de la mano.',
-  },
+  walk: { title: 'walk', robot: 'walkRobot', hint: 'walkHint', orders: 'pad' },
+  hop: { title: 'hop', robot: 'hopRobot', hint: 'hopHint', orders: 'pace' },
+  reach: { title: 'reach', robot: 'reachRobot', hint: 'reachHint' },
+  pick: { title: 'pick', robot: 'pickRobot', hint: 'pickHint' },
 };
+
+/** Hasta dónde llegó un robot con un rato de práctica. */
+interface Level {
+  /** Segundos. */
+  practice: number;
+  /** Cuánto aprueba, de cada cien. */
+  share: number;
+}
 
 /** Lo más que se le puede pedir al que anda: metros por segundo y radianes por segundo. */
 const FORWARD = 0.6;
@@ -104,30 +89,58 @@ const hint = find('hint', HTMLParagraphElement);
 const time = find('time', HTMLOutputElement);
 const robots = find('robots', HTMLFieldSetElement);
 const canvas = find('view', HTMLCanvasElement);
+const language = find('language', HTMLButtonElement);
+
+let words = new Words(readLanguage());
+/** Lo que se ha avisado, para poder decirlo en el otro idioma. */
+let trouble: Key | undefined;
+
+function isKey(value: string | undefined): value is Key {
+  return value !== undefined && Object.hasOwn(TEXTS.en, value);
+}
+
+/** Lo que hay que volver a decir al cambiar de idioma; con el simulador en marcha, también lo suyo. */
+let retell = translatePage;
+
+/** Pone en el idioma elegido lo que ya viene escrito en la página. */
+function translatePage(): void {
+  document.documentElement.lang = words.language;
+  for (const element of document.querySelectorAll<HTMLElement>('[data-text]')) {
+    if (isKey(element.dataset.text)) element.textContent = words.say(element.dataset.text);
+  }
+  for (const element of document.querySelectorAll<HTMLElement>('[data-label]')) {
+    if (isKey(element.dataset.label)) element.ariaLabel = words.say(element.dataset.label);
+  }
+  for (const element of document.querySelectorAll<HTMLElement>('[data-title]')) {
+    if (isKey(element.dataset.title)) element.title = words.say(element.dataset.title);
+  }
+  // El botón dice el nombre del otro idioma en ese idioma.
+  language.lang = words.language === 'en' ? 'es' : 'en';
+  language.hidden = false;
+  if (trouble) notice.textContent = words.say(trouble);
+}
 
 /** Añade una opción a un grupo de los que solo dejan elegir una. */
 function addOption(
   group: HTMLFieldSetElement,
   name: string,
-  title: string,
   chosen: () => void,
-): HTMLInputElement {
+): { option: HTMLInputElement; text: HTMLSpanElement } {
   const label = document.createElement('label');
   const option = document.createElement('input');
   option.type = 'radio';
   option.name = name;
-  option.value = title;
   option.addEventListener('change', chosen);
   const text = document.createElement('span');
-  text.textContent = title;
   label.append(option, text);
   group.append(label);
-  return option;
+  return { option, text };
 }
 
-function complain(text: string, error: unknown): void {
+function complain(what: Key, error: unknown): void {
   console.error(error);
-  notice.textContent = text;
+  trouble = what;
+  notice.textContent = words.say(what);
   notice.hidden = false;
 }
 
@@ -164,14 +177,20 @@ function start(view: RobotView, hands: Hands): void {
   let slowed = false;
   let forced = false;
   let target: Vector3 | undefined;
+  let practised: Level[] = [];
+  /** Qué práctica se ve: 0 es ninguna. */
+  let level = 0;
+  let learned = true;
+  let levelTexts: HTMLSpanElement[] = [];
+  const taskTexts = new Map<Key, HTMLSpanElement>();
 
   const showTime = (): void => {
-    time.textContent = `${number(simulation?.time ?? 0)} s`;
+    time.textContent = `${words.number(simulation?.time ?? 0)} s`;
   };
   const showButtons = (): void => {
     play.innerHTML = running ? pauseIcon : playIcon;
-    play.ariaLabel = running ? 'Pausar' : 'Seguir';
-    play.title = `${play.ariaLabel} (espacio)`;
+    play.ariaLabel = words.say(running ? 'pause' : 'resume');
+    play.title = words.say('withSpace', { action: play.ariaLabel });
     motors.ariaPressed = String(powered);
     slow.ariaPressed = String(slowed);
     forces.ariaPressed = String(forced);
@@ -184,14 +203,14 @@ function start(view: RobotView, hands: Hands): void {
     showTime();
   };
   const showOrders = (): void => {
-    speedValue.textContent = `${number(speed.valueAsNumber)} m/s`;
+    speedValue.textContent = `${words.number(speed.valueAsNumber)} m/s`;
     speed.ariaValueText = speedValue.textContent;
     const { min, max } = speed;
     const filled = (speed.valueAsNumber - Number(min)) / (Number(max) - Number(min));
     speed.style.setProperty('--filled', String(filled));
     const order = asked();
-    ahead.ariaValueText = describeOrder(order.ahead, 'Adelante', 'Atrás', 'Quieto');
-    side.ariaValueText = describeOrder(order.turn, 'Izquierda', 'Derecha', 'Recto');
+    ahead.ariaValueText = words.order(order.ahead, 'forward', 'backward', 'still');
+    side.ariaValueText = words.order(order.turn, 'left', 'right', 'straight');
   };
   /** Lo que se le pide, en metros y en radianes por segundo. */
   const asked = (): { ahead: number; turn: number } => {
@@ -205,9 +224,9 @@ function start(view: RobotView, hands: Hands): void {
     showOrders();
   };
   const showDials = (): void => {
-    gravityValue.textContent = describeGravity(gravity.valueAsNumber);
+    gravityValue.textContent = words.gravity(gravity.valueAsNumber);
     gravity.ariaValueText = gravityValue.textContent;
-    frictionValue.textContent = describeFloor(friction.valueAsNumber);
+    frictionValue.textContent = words.floor(friction.valueAsNumber);
     friction.ariaValueText = frictionValue.textContent;
     for (const dial of [gravity, friction]) {
       dial.style.setProperty('--filled', String(dial.valueAsNumber / Number(dial.max)));
@@ -224,16 +243,20 @@ function start(view: RobotView, hands: Hands): void {
       simulation.step(steps);
     } catch (error) {
       run(false);
-      complain('La simulación se ha parado. Empieza de nuevo para seguir.', error);
+      complain('stopped', error);
     }
     showRobot();
+  };
+  const calmDown = (): void => {
+    trouble = undefined;
+    notice.hidden = true;
   };
   const restart = (): void => {
     if (!simulation) return;
     simulation.reset();
     clock.clear();
     target = undefined;
-    notice.hidden = true;
+    calmDown();
     showRobot();
   };
   /** Le dice a la cámara qué tapan los botones. En una esquina no estorban. */
@@ -248,29 +271,48 @@ function start(view: RobotView, hands: Hands): void {
     if (!school.hidden) clearView();
   });
 
+  /** Dice cuánto ha practicado y lo que consigue con ello. */
+  const sayLevels = (): void => {
+    levelTexts.forEach((text, index) => {
+      const known = practised[index - 1];
+      text.textContent = known ? words.practice(known.practice) : words.say('unpractised');
+    });
+    const known = practised[level - 1];
+    if (!learned) marks.textContent = words.say('untaught');
+    else if (!known) marks.textContent = words.say('random');
+    else {
+      const practice = words.practice(known.practice);
+      marks.textContent = words.say('passes', { practice, share: known.share });
+    }
+  };
   /** Enseña cuánto ha practicado, y deja elegirlo. */
   const showSchool = (robot: Simulation): void => {
     const numbers = robot.levels();
     levels.querySelectorAll('label').forEach((label) => label.remove());
-    const known = [{ title: 'Nada', text: 'Sin practicar se mueve al azar.' }];
+    practised = [];
     for (let i = 0; i < numbers.length; i += 3) {
       const [practice = 0, solved = 0, exams = 0] = numbers.subarray(i, i + 3);
-      known.push({
-        title: describePractice(practice),
-        text: `Con ${describePractice(practice)} de práctica aprueba el ${Math.round((100 * solved) / exams)} %.`,
-      });
+      practised.push({ practice, share: Math.round((100 * solved) / exams) });
     }
-    const pick = (level: number): void => {
+    const pick = (chosen: number): void => {
+      level = chosen;
       robot.setLevel(level);
-      marks.textContent = known[level]?.text ?? '';
+      sayLevels();
     };
-    known.forEach(({ title }, level) => {
-      const option = addOption(levels, 'level', title, () => pick(level));
-      option.checked = level === known.length - 1;
-    });
-    pick(known.length - 1);
-    levels.hidden = known.length === 1;
+    levelTexts = [];
+    for (let index = 0; index <= practised.length; index++) {
+      const { option, text } = addOption(levels, 'level', () => pick(index));
+      option.checked = index === practised.length;
+      levelTexts.push(text);
+    }
+    pick(practised.length);
+    levels.hidden = practised.length === 0;
     school.hidden = false;
+  };
+  const sayTask = (): void => {
+    if (!current) return;
+    hint.textContent = words.say(current.hint);
+    canvas.ariaLabel = words.say('robotView', { robot: words.say(current.robot) });
   };
   const choose = async (name: string): Promise<void> => {
     const task = TASKS[name];
@@ -278,12 +320,12 @@ function start(view: RobotView, hands: Hands): void {
     current = task;
     // Hasta que llegue lo aprendido sigue en pantalla el de antes: uno que no sabe nada parecería roto.
     const next = new Simulation(name);
-    let learned = true;
+    let taught = true;
     try {
       next.teach(await fetchLessons(name));
     } catch (error) {
       console.error(error);
-      learned = false;
+      taught = false;
     }
     if (current !== task) {
       next.free();
@@ -297,21 +339,20 @@ function start(view: RobotView, hands: Hands): void {
     clock = new Clock(simulation.timestep);
     clock.rate = slowed ? SLOW : 1;
     target = undefined;
-    notice.hidden = true;
+    calmDown();
     orders.hidden = task.orders === undefined;
     pad.hidden = task.orders !== 'pad';
     pace.hidden = task.orders !== 'pace';
     steer();
+    learned = taught;
     showSchool(simulation);
-    if (!learned) marks.textContent = 'No ha llegado lo aprendido: va al azar.';
-    hint.textContent = task.hint;
+    sayTask();
     hint.hidden = !panel.hidden;
     clearTimeout(reading);
     reading = setTimeout(() => (hint.hidden = true), READING);
     clearView();
     view.show(simulation.shapes(), simulation.poses());
     showRobot();
-    canvas.ariaLabel = `${task.robot} en 3D. Arrastra o usa las flechas para girar la vista.`;
   };
   const nudge = (): void => {
     run(false);
@@ -340,14 +381,30 @@ function start(view: RobotView, hands: Hands): void {
 
   const change = (name: string): void => {
     choose(name).catch((error: unknown) => {
-      complain('Este robot no arranca. Elige otro o recarga la página.', error);
+      complain('noRobot', error);
     });
   };
   for (const [index, name] of names.entries()) {
-    const title = TASKS[name]?.title ?? name;
-    const option = addOption(robots, 'task', title, () => change(name));
+    const task = TASKS[name];
+    if (!task) continue;
+    const { option, text } = addOption(robots, 'task', () => change(name));
     option.checked = index === 0;
+    taskTexts.set(task.title, text);
   }
+  const sayAll = (): void => {
+    translatePage();
+    for (const [title, text] of taskTexts) text.textContent = words.say(title);
+    showButtons();
+    showDials();
+    // Hasta que llega el primer robot no hay nada más que decir.
+    if (!simulation) return;
+    showOrders();
+    showTime();
+    sayLevels();
+    sayTask();
+    clearView();
+  };
+  retell = sayAll;
 
   reset.innerHTML = resetIcon;
   step.innerHTML = stepIcon;
@@ -429,7 +486,7 @@ function start(view: RobotView, hands: Hands): void {
 
   const first = names[0];
   if (first !== undefined) change(first);
-  showButtons();
+  sayAll();
   controls.hidden = false;
 
   let before = performance.now();
@@ -444,6 +501,12 @@ function start(view: RobotView, hands: Hands): void {
 }
 
 async function main(): Promise<void> {
+  translatePage();
+  language.addEventListener('click', () => {
+    words = new Words(words.language === 'en' ? 'es' : 'en');
+    keepLanguage(words.language);
+    retell();
+  });
   const hands: Hands = {};
   let view: RobotView;
   try {
@@ -454,7 +517,7 @@ async function main(): Promise<void> {
       shove: (piece, point, direction) => hands.grip?.shove(piece, point, direction),
     });
   } catch (error) {
-    complain('Este navegador no puede dibujar en 3D. Prueba con otro o activa WebGL.', error);
+    complain('noDrawing', error);
     return;
   }
   try {
@@ -464,7 +527,7 @@ async function main(): Promise<void> {
     );
     await Promise.all([load(), Promise.allSettled(letters)]);
   } catch (error) {
-    complain('No se ha podido cargar el simulador. Recarga la página.', error);
+    complain('noEngine', error);
     return;
   }
   start(view, hands);
