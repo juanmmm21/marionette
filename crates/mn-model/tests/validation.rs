@@ -488,3 +488,24 @@ fn mass_beyond_a_moving_joint_does_not_count() {
          to it have no inertia about its axis"
     );
 }
+
+#[test]
+fn a_link_can_change_its_weight_if_it_can_still_move() {
+    let spec = ModelSpec {
+        name: "door".to_owned(),
+        base: Base::Fixed(Transform::IDENTITY),
+        links: vec![link("frame", RigidInertia::ZERO), link("door", solid())],
+        joints: vec![joint("hinge", "frame", "door", revolute(UnitVec3::Z))],
+    };
+    let mut model = Model::new(&spec).unwrap();
+    let ids: Vec<LinkId> = model.link_ids().collect();
+    assert_eq!(ids, [LinkId::BASE, model.find_link("door").unwrap()]);
+
+    let rod = thin_rod(Vec3::ZERO, UnitVec3::X);
+    model.set_inertia(ids[1], rod).unwrap();
+    assert_eq!(model.links()[1].inertia, rod);
+    // Una masa en el mismo eje no se resiste a girar, y se queda la de antes.
+    let error = model.set_inertia(ids[1], point_mass(Vec3::Z)).unwrap_err();
+    assert!(error.to_string().contains("door"), "{error}");
+    assert_eq!(model.links()[1].inertia, rod);
+}
