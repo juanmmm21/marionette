@@ -3,7 +3,9 @@
 
 use std::f64::consts::PI;
 
-use mn_learn::tasks::{CartPole, Exhibit, Hop, Pendulum, SECONDS_PER_ACTION, Variety};
+use mn_learn::tasks::{
+    CartPole, Exhibit, Hop, Pendulum, Pick, Reach, SECONDS_PER_ACTION, Start, Variety, Walk,
+};
 use mn_learn::{End, Environment, Outcome, Random};
 
 /// Un episodio entero con lo que diga `policy` a partir de lo que ve.
@@ -267,4 +269,41 @@ fn robots_decide_fifty_times_a_second() {
     assert_eq!(SECONDS_PER_ACTION, 0.02);
     // Y quien no busca un punto no dice que lo haya en el origen.
     assert_eq!(Hop::new(Variety::USUAL).unwrap().target(), None);
+}
+
+/// Se puede volver a mirar sin mover nada, y mientras se enseña no se le acaba el tiempo.
+fn can_be_shown(mut task: impl Exhibit) {
+    let mut random = Random::new(8, 0);
+    let mut sight = vec![0.0; task.observation_size()];
+    let mut again = sight.clone();
+    let still = vec![0.0; task.action_size()];
+    task.reset(&mut random, &mut sight).unwrap();
+    let half = task.longest_episode() / 2 + 1;
+    for lingers in [true, false] {
+        let mut timed_up = false;
+        for _ in 0..half {
+            let outcome = task.step(&still, &mut random, &mut sight).unwrap();
+            timed_up |= outcome.end == Some(End::TimeUp);
+            task.see(&mut again);
+            assert_eq!(again, sight);
+        }
+        assert!(!timed_up);
+        if lingers {
+            task.linger();
+        }
+    }
+    // Si nadie lo evita, sí.
+    let ends = (0..half).filter_map(|_| {
+        let outcome = task.step(&still, &mut random, &mut sight);
+        outcome.unwrap().end
+    });
+    assert!(ends.last().is_some());
+}
+
+#[test]
+fn every_robot_can_be_shown() {
+    can_be_shown(Reach::new(Variety::USUAL).unwrap());
+    can_be_shown(Hop::new(Variety::USUAL).unwrap());
+    can_be_shown(Walk::new(Variety::USUAL).unwrap());
+    can_be_shown(Pick::new(Variety::USUAL, Start::Beginning).unwrap());
 }

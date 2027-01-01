@@ -528,4 +528,24 @@ mod tests {
             assert!((high - near..high + 1e-9).contains(&most), "{name}: {most}");
         }
     }
+
+    #[test]
+    fn only_the_fingers_count_as_touching() {
+        let (mut task, mut random, mut sight) = task(Variety::NONE, Start::Beginning);
+        task.reset(&mut random, &mut sight).unwrap();
+        // El cubo contra la columna del brazo, que llega a cuatro centímetros del centro.
+        task.put_cube(Vec3::new(0.04 + HALF, 0.0, 0.08), 0.0);
+        let cube = task.actor.world.robot_mut(task.cube);
+        let base = cube.state_mut().base.as_mut().unwrap();
+        base.velocity.linear = Vec3::X * -0.5;
+        task.actor.world.step().unwrap();
+        let column = task.actor.link("turntable").unwrap();
+        let pressed = task.actor.world.contacts().any(|contact| {
+            let on_it = |side| matches!(side, Side::Link { robot, link } if robot != task.cube && link == column);
+            contact.force != Vec3::ZERO && contact.sides.into_iter().any(on_it)
+        });
+        assert!(pressed);
+        let scene = task.scene();
+        assert!(!scene.touched && !scene.gripped);
+    }
 }
