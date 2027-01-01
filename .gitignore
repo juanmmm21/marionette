@@ -3,6 +3,7 @@
 /mutants.out*/
 node_modules/
 /web/dist/
+/web/dist-site/
 /web/src/wasm/
 /web/test-results/
 /web/playwright-report/
