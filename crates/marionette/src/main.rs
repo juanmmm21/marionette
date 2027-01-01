@@ -10,8 +10,7 @@ use std::time::{Duration, Instant};
 use clap::{Parser, Subcommand};
 use mn_learn::tasks::{Start, TaskError};
 use mn_learn::{
-    Audit, Checkpoint, Environment, Episode, Level, Policy, Spent, TrainError, Trainer, evaluate,
-    pack,
+    Audit, Checkpoint, Environment, Episode, Level, Policy, TrainError, Trainer, evaluate, pack,
 };
 use mn_physics::WorldError;
 use thiserror::Error;
@@ -277,19 +276,8 @@ fn train<E: Environment + Clone>(
             break;
         }
     }
-    let Spent {
-        physics,
-        deciding,
-        learning,
-    } = trainer.spent();
-    let all = (physics + deciding + learning).as_secs_f64();
-    let share = |part: Duration| 100.0 * part.as_secs_f64() / all;
-    println!(
-        "time: {:.0} % physics, {:.0} % deciding, {:.0} % learning",
-        share(physics),
-        share(deciding),
-        share(learning)
-    );
+    let [physics, deciding, learning] = trainer.spent().shares();
+    println!("time: {physics:.0} % physics, {deciding:.0} % deciding, {learning:.0} % learning");
     Ok(())
 }
 
@@ -309,6 +297,33 @@ impl Sheet {
     }
 }
 
+/// Lo peor de varios episodios seguidos, a partir de lo que va viendo el vigilante en cada uno.
+#[derive(Default)]
+struct Watch {
+    past: Option<Audit>,
+    current: Option<Audit>,
+}
+
+impl Watch {
+    fn see(&mut self, now: Option<Audit>) {
+        // Dentro de un episodio lo que ve solo crece: si baja, es que ha empezado otro.
+        if now
+            .zip(self.current)
+            .is_some_and(|(now, before)| now.work < before.work)
+        {
+            self.past = self.worst();
+        }
+        self.current = now;
+    }
+
+    fn worst(&self) -> Option<Audit> {
+        match (self.past, self.current) {
+            (Some(past), Some(current)) => Some(past.worst(current)),
+            (past, current) => past.or(current),
+        }
+    }
+}
+
 fn examine<E: Environment>(
     policy: &Policy,
     mut task: E,
@@ -319,24 +334,14 @@ fn examine<E: Environment>(
         return Err(Failure::Misfit);
     }
     task.watch(true);
-    // Lo peor de todos los episodios. Dentro de uno, lo que ve el vigilante solo crece.
-    let (mut worst, mut current) = (None::<Audit>, None::<Audit>);
-    let join = |worst: Option<Audit>, new: Option<Audit>| match (worst, new) {
-        (Some(worst), Some(new)) => Some(worst.worst(new)),
-        (worst, new) => worst.or(new),
-    };
+    let mut watch = Watch::default();
     let played = evaluate(policy, &mut task, episodes as usize, seed, |task| {
-        let now = task.audit();
-        if now
-            .zip(current)
-            .is_some_and(|(now, before)| now.work < before.work)
-        {
-            worst = join(worst, current);
-        }
-        current = now;
+        watch.see(task.audit());
     })?;
-    let worst = join(worst, current);
-    Ok(Sheet { played, worst })
+    Ok(Sheet {
+        played,
+        worst: watch.worst(),
+    })
 }
 
 fn print(sheet: &Sheet) {
@@ -380,5 +385,31 @@ mod tests {
         assert_eq!(limit(None).unwrap(), None);
         assert_eq!(limit(Some(1.5)).unwrap(), Some(Duration::from_secs(90)));
         assert!(limit(Some(f64::INFINITY)).is_err());
+    }
+
+    #[test]
+    fn the_worst_of_every_episode_is_kept() {
+        let seen = |work, overlap| {
+            Some(Audit {
+                work,
+                overlap,
+                ..Audit::default()
+            })
+        };
+        let mut watch = Watch::default();
+        assert_eq!(watch.worst(), None);
+        // Tres episodios, con ratos sin trabajar. El peor solape es del segundo.
+        for (work, overlap) in [
+            (1.0, 0.1),
+            (4.0, 0.2),
+            (4.0, 0.2),
+            (2.0, 0.5),
+            (3.0, 0.5),
+            (0.5, 0.0),
+            (0.5, 0.3),
+        ] {
+            watch.see(seen(work, overlap));
+        }
+        assert_eq!(watch.worst(), seen(4.0 + 3.0 + 0.5, 0.5));
     }
 }

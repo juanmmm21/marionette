@@ -82,6 +82,9 @@ fn results(folder: &Path) -> Vec<String> {
     .collect()
 }
 
+/// Lo que se espera como mucho a algo que tarda milésimas.
+const PATIENCE: Duration = Duration::from_secs(20);
+
 const SMALL: &str = "
 task = \"cart-pole\"
 copies = 24
@@ -102,6 +105,7 @@ fn a_training_stopped_by_the_clock_ends_like_one_that_never_stopped() {
     while said.contains("time is up") {
         said = good(&["resume", &desk.text("parts"), "--minutes", "0.0000001"]);
         times += 1;
+        assert!(times <= 6, "it does not go on");
     }
     assert_eq!(times, 6);
     assert_eq!(results(&desk.path("parts")), results(&desk.path("whole")));
@@ -140,6 +144,7 @@ fn a_training_killed_at_any_moment_ends_like_one_that_never_stopped() {
         .spawn()
         .unwrap();
     while !desk.path("killed/curve.csv").exists() {
+        assert!(start.elapsed() < whole + PATIENCE, "it never started");
         sleep(Duration::from_millis(1));
     }
     kill_after(child, whole / 23);
@@ -268,6 +273,8 @@ fn levels_go_together_in_one_file() {
     assert_eq!(levels.len(), 2);
     assert_eq!(levels[0], levels[1]);
     assert_eq!(levels[0].exams, 4);
+    // El saltador del repositorio aprueba casi siempre, y estos cuatro también.
+    assert_eq!(levels[0].solved, 4);
     // Los mismos exámenes que con `eval`, y la misma nota.
     let marks = format!("solved {}/4", levels[0].solved);
     assert_eq!(said.matches(&marks).count(), 2);
@@ -275,4 +282,22 @@ fn levels_go_together_in_one_file() {
     assert!(sheet.contains(&format!("{}/4", levels[0].solved)));
 
     assert!(bad(&[&["pack", hop, reach][..], &more].concat()).contains("different tasks"));
+
+    // También en la carpeta en la que se está, sin decir ninguna.
+    let here = order(&[
+        "pack",
+        hop,
+        "--out",
+        "here.bin",
+        "--episodes",
+        "4",
+        "--seed",
+        "3",
+    ])
+    .current_dir(desk.folder.path())
+    .output()
+    .unwrap();
+    assert!(here.status.success());
+    let one = mn_learn::unpack(&fs::read(desk.path("here.bin")).unwrap()).unwrap();
+    assert_eq!(one, levels[..1]);
 }

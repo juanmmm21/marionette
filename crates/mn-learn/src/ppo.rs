@@ -128,6 +128,29 @@ pub struct Spent {
     pub learning: Duration,
 }
 
+impl Spent {
+    /// Cuenta una vuelta que tardó `explored` en probar, con `physics` dentro, y `whole` en total.
+    fn add(&mut self, physics: Duration, explored: Duration, whole: Duration) {
+        self.physics += physics;
+        self.deciding += explored.saturating_sub(physics);
+        self.learning += whole.saturating_sub(explored);
+    }
+
+    /// La parte de cada cosa, en tanto por ciento y en el orden de los campos. Ceros, si aún no ha hecho nada.
+    #[must_use]
+    pub fn shares(&self) -> [f64; 3] {
+        let parts = [self.physics, self.deciding, self.learning].map(|part| part.as_secs_f64());
+        let whole: f64 = parts.iter().sum();
+        parts.map(|part| {
+            if whole > 0.0 {
+                100.0 * part / whole
+            } else {
+                0.0
+            }
+        })
+    }
+}
+
 /// Enseña a una política a hacer una tarea.
 #[derive(Debug)]
 pub struct Trainer<E> {
@@ -332,13 +355,12 @@ impl<E: Environment> Trainer<E> {
     /// Si falla una copia o el gradiente deja de ser finito.
     pub fn iterate(&mut self) -> Result<Report, TrainError> {
         self.iteration += 1;
-        let (start, moved) = (Instant::now(), self.spent.physics);
-        let episodes = self.explore()?;
+        let start = Instant::now();
+        let (episodes, physics) = self.explore()?;
         self.judge();
         let explored = start.elapsed();
-        self.spent.deciding += explored.saturating_sub(self.spent.physics - moved);
         let (divergence, value_error) = self.learn()?;
-        self.spent.learning += start.elapsed().saturating_sub(explored);
+        self.spent.add(physics, explored, start.elapsed());
         let widths = &self.policy.log_widths;
         Ok(Report {
             iteration: self.iteration,
@@ -351,15 +373,15 @@ impl<E: Environment> Trainer<E> {
         })
     }
 
-    /// Da los pasos de una vuelta y los apunta.
-    fn explore(&mut self) -> Result<Vec<Episode>, TrainError> {
+    /// Da los pasos de una vuelta y los apunta. Devuelve también lo que han tardado los mundos.
+    fn explore(&mut self) -> Result<(Vec<Episode>, Duration), TrainError> {
         let rollout = &mut self.rollout;
         rollout.clear();
         let does = self.fleet.action_size();
         let widths: Vec<f32> = self.policy.log_widths.iter().map(|w| w.exp()).collect();
         let (mut sights, mut finals) = (Vec::new(), Vec::new());
         let mut actions = vec![0.0; self.fleet.size() * does];
-        let mut episodes = Vec::new();
+        let (mut episodes, mut physics) = (Vec::new(), Duration::ZERO);
         for _ in 0..self.config.horizon {
             self.policy.sight.learn(self.fleet.observations());
             self.policy
@@ -376,7 +398,7 @@ impl<E: Environment> Trainer<E> {
             }
             let start = Instant::now();
             self.fleet.step(&actions)?;
-            self.spent.physics += start.elapsed();
+            physics += start.elapsed();
 
             // Solo hace falta adivinar lo que quedaba por ganar si a alguna se le ha acabado el tiempo.
             let cut = self
@@ -414,7 +436,7 @@ impl<E: Environment> Trainer<E> {
             episodes.extend(self.fleet.finished());
             self.steps += self.fleet.size() as u64;
         }
-        Ok(episodes)
+        Ok((episodes, physics))
     }
 
     /// Mira cuánto mejor de lo esperado salió cada paso.
@@ -723,6 +745,34 @@ mod tests {
         Trainer::new(vec![Drift::default(); copies], config, 5).unwrap()
     }
 
+    #[test]
+    fn the_time_is_shared_out() {
+        let seconds = Duration::from_secs;
+        let mut spent = Spent::default();
+        assert_eq!(spent.shares(), [0.0; 3]);
+        spent.add(seconds(2), seconds(3), seconds(7));
+        spent.add(seconds(3), seconds(5), seconds(9));
+        let expected = Spent {
+            physics: seconds(5),
+            deciding: seconds(3),
+            learning: seconds(8),
+        };
+        assert_eq!(spent, expected);
+        assert_eq!(spent.shares(), [31.25, 18.75, 50.0]);
+    }
+
+    #[test]
+    fn what_was_left_to_earn_is_guessed_when_time_runs_out() {
+        // Con una copia sola: si el tiempo se le acaba a ella, se le acaba a todas.
+        let mut trainer = trainer(1, Config::default());
+        trainer.explore().unwrap();
+        let moments = &trainer.rollout.moments;
+        let ends = moments.iter().filter(|m| m.end == Some(End::TimeUp));
+        let guesses: Vec<f32> = ends.map(|m| m.final_value).collect();
+        assert!(guesses.len() >= 2);
+        assert!(guesses.iter().all(|&guess| guess != 0.0), "{guesses:?}");
+    }
+
     fn close(a: f32, b: f64, tolerance: f64) -> bool {
         (f64::from(a) - b).abs() <= tolerance * (1.0 + b.abs())
     }
@@ -744,7 +794,7 @@ mod tests {
         let mut draws = Vec::new();
         for step in 1..=14 {
             let before = trainer.fleet.observations().to_vec();
-            let episodes = trainer.explore().unwrap();
+            let (episodes, _) = trainer.explore().unwrap();
             assert_eq!(trainer.steps, step * 200);
             assert_eq!(episodes.len(), trainer.fleet.finished().count());
 
