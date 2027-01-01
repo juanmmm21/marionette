@@ -2,6 +2,8 @@
 
 **A robot simulator written from scratch in Rust: the physics, the training and the networks. Robots learn on their own to walk, hop and handle things, and then do it in the browser, where anybody can push them.**
 
+**Try it live at [mrtz.app/marionette](https://mrtz.app/marionette/)**: nothing to install, and everything runs in your browser. The page is in Spanish.
+
 ![The quadruped walking in the page, with a pad to steer it and a selector of how long it has practised](docs/screenshots/walk.png)
 
 No physics engine and no machine-learning library are used. MuJoCo appears only as an outside opinion: it reads the same robot files, and the equations of motion agree to 13 digits.
