@@ -8,10 +8,12 @@ use mn_math::{
     ForceVec, MotionVec, RigidInertia, Rotation, SymMat3, Transform, UnitQuat, UnitVec3, Vec3,
 };
 use mn_model::{
-    Base, Collider, JointKind, JointLimits, JointSpec, LinkSpec, Model, ModelSpec, Plane, Shape,
+    Base, Collider, JointKind, JointLimits, JointSpec, LinkId, LinkSpec, Model, ModelSpec, Plane,
+    Shape,
 };
 use mn_physics::{
-    Command, FloatingBase, JointPhysics, Motor, RobotId, Settings, Side, State, World, WorldError,
+    Command, FloatingBase, JointPhysics, Motor, Pull, RobotId, Settings, Side, State, World,
+    WorldError,
 };
 use proptest::prelude::*;
 
@@ -291,9 +293,11 @@ fn a_tall_block_tips_over_when_its_weight_leaves_its_base() {
     }
 }
 
-/// Diez cajas en pila, cada una apartada una pizca de nada: perfecta, la simetría esconde cuánto se mueven de
+const UPWARDS: [i32; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/// Diez cajas en pila, puestas en el orden de `levels` y cada una apartada una pizca de nada: perfecta, la simetría esconde cuánto se mueven de
 /// verdad, y basta otra versión de las funciones de coma flotante para romperla.
-fn stack(sweeps: usize, seed: i32) -> (World, Vec<(RobotId, Vec3)>) {
+fn stack(sweeps: usize, seed: i32, levels: [i32; 10]) -> (World, Vec<(RobotId, Vec3)>) {
     let mut world = World::new(Settings {
         sweeps,
         ..Settings::new(DT)
@@ -301,7 +305,7 @@ fn stack(sweeps: usize, seed: i32) -> (World, Vec<(RobotId, Vec3)>) {
     .unwrap();
     world.set_gravity(down()).unwrap();
     world.add_plane(Plane::GROUND, 0.5).unwrap();
-    let boxes = (0..10).map(|level| {
+    let boxes = levels.into_iter().map(|level| {
         let nudge = 1e-13 * f64::from((seed * 31 + level * 17) % 13 - 6);
         let place = v(nudge, -0.7 * nudge, 0.1 + 0.2 * f64::from(level));
         let id = put(&mut world, object("box", CUBE, 1.0, 0.5), (UPRIGHT, place));
@@ -324,7 +328,7 @@ fn unrest(world: &World, boxes: &[(RobotId, Vec3)]) -> (f64, f64) {
 #[test]
 fn a_stack_of_boxes_stays_still() {
     for seed in 0..2 {
-        let (mut world, boxes) = stack(400, seed);
+        let (mut world, boxes) = stack(400, seed, UPWARDS);
         let mut overlap = 0.0f64;
         for _ in 0..1000 {
             run(&mut world, 1);
@@ -347,10 +351,22 @@ fn a_stack_of_boxes_stays_still() {
 fn a_stack_with_few_sweeps_trembles_but_stands() {
     // Con los repasos de costumbre no da tiempo a que el peso baje por diez cajas. Midiendo cuarenta pilas, la
     // que más se movió lo hizo 0,28 mm; con cuatro veces más repasos, cuatro veces menos o mejor.
-    let (mut world, boxes) = stack(100, 0);
+    let (mut world, boxes) = stack(100, 0, UPWARDS);
     run(&mut world, 3000);
     let (moved, _) = unrest(&world, &boxes);
     assert!(moved < 1e-3, "{moved} m");
+}
+
+#[test]
+fn a_stack_is_as_firm_in_whatever_order_it_was_built() {
+    // Con pocos repasos, 24 pilas se movieron como mucho 0,28 mm. Repasando los contactos en un solo sentido, en
+    // uno de los dos órdenes pasan siempre de un milímetro.
+    for levels in [UPWARDS, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]] {
+        let (mut world, boxes) = stack(50, 1, levels);
+        run(&mut world, 1000);
+        let (moved, _) = unrest(&world, &boxes);
+        assert!(moved < 5e-4, "{moved} m");
+    }
 }
 
 #[test]
@@ -597,24 +613,199 @@ fn leaving_the_ground_respects_the_stops() {
 
 #[test]
 fn a_joint_that_cannot_move_that_way_is_left_alone() {
-    // Un carro en un raíl vertical apoyado en una pared: empujarlo hacia ella no lo mueve.
+    // Un carro en un raíl apoyado en una pared: empujarlo hacia ella no lo mueve. El raíl, a lo largo de las dos
+    // direcciones de la pared.
+    for axis in [UnitVec3::Z, UnitVec3::Y] {
+        let fall = axis.get() * -G;
+        let mut world = world(fall);
+        let mut spec = arm_spec(1);
+        let limits = JointLimits::UNLIMITED;
+        spec.joints[0].kind = JointKind::Prismatic { axis, limits };
+        spec.links[1].colliders.push(collider(BALL, 0.5));
+        let cart = world.add_robot(Model::new(&spec).unwrap());
+        world.add_plane(wall(UnitVec3::X, -0.1), 0.5).unwrap();
+        run(&mut world, 100);
+        assert_close(world.robot(cart).state().velocities[0], -G * 0.1, 1e-9);
+        assert_eq!(world.contacts().count(), 0);
+    }
+}
+
+fn wall(normal: UnitVec3, offset: f64) -> Plane {
+    Plane { normal, offset }
+}
+
+#[test]
+fn a_piston_lands_on_rough_ground() {
+    // No puede moverse de lado, así que el rozamiento no tiene nada que hacer.
     let mut world = world(down());
     let mut spec = arm_spec(1);
     spec.joints[0].kind = SLIDER;
     spec.links[1].colliders.push(collider(BALL, 0.5));
-    let cart = world.add_robot(Model::new(&spec).unwrap());
-    world
-        .add_plane(
-            Plane {
-                normal: UnitVec3::X,
-                offset: -0.1,
-            },
-            0.5,
-        )
-        .unwrap();
-    run(&mut world, 100);
-    assert_close(world.robot(cart).state().velocities[0], -G * 0.1, 1e-9);
-    assert_eq!(world.contacts().count(), 0);
+    let piston = world.add_robot(Model::new(&spec).unwrap());
+    world.add_plane(wall(UnitVec3::Z, -0.15), 0.5).unwrap();
+    run(&mut world, 1000);
+    let state = world.robot(piston).state();
+    assert_close(state.positions[0], -0.05, 1e-9);
+    assert_close(state.velocities[0], 0.0, 1e-9);
+    assert!(world.residual() <= world.settings().tolerance);
+}
+
+#[test]
+fn a_floor_can_face_anywhere() {
+    for normal in [UnitVec3::X, UnitVec3::Y, UnitVec3::Z] {
+        let along = v(normal.get().y, normal.get().z, normal.get().x);
+        let mut world = world(normal.get() * -G);
+        world.add_plane(wall(normal, 0.0), 0.5).unwrap();
+        let start = normal.get() * 0.1;
+        let block = put(&mut world, object("b", CUBE, 1.0, 0.5), (UPRIGHT, start));
+        let base_state = world.robot_mut(block).state_mut().base.as_mut().unwrap();
+        base_state.velocity.linear = along;
+        run(&mut world, 1000);
+        // v² / 2 μ g, con medio paso de más o de menos.
+        let moved = base(&world, block).position - start;
+        assert_close(moved.dot(along), 1.0 / G, 1e-3);
+        assert!((moved - along * moved.dot(along)).norm() < 1e-3);
+        assert!(speed(&world, block).norm() < 1e-9);
+    }
+}
+
+#[test]
+fn holding_still_is_noticed_as_solved() {
+    // Con el rozamiento trabajando en cualquier dirección, los repasos se acaban porque ya nada cambia.
+    for heading in [0.0, 0.8, 2.0, 4.0] {
+        let (plane, turn, _) = ramp(0.3, heading);
+        let mut world = world(down());
+        world.add_plane(plane, 0.5).unwrap();
+        let start = plane.normal.get() * 0.1;
+        put(&mut world, object("b", CUBE, 1.0, 0.5), (turn, start));
+        run(&mut world, 1000);
+        assert!(world.residual() <= world.settings().tolerance);
+    }
+}
+
+/// Un cuerpo con una pata que cae torcido, con sus topes y su rozamiento, mientras tiran de él. Todo lo que es
+/// masa o fuerza va multiplicado por `scale`.
+fn tumble(scale: f64) -> (World, RobotId) {
+    let hinge = JointKind::Revolute {
+        axis: UnitVec3::Y,
+        limits: JointLimits::new(-0.3, 0.2),
+    };
+    let link = |name: &str, shape, mass| LinkSpec {
+        name: name.to_owned(),
+        inertia: solid(shape, mass * scale),
+        colliders: vec![collider(shape, 0.5)],
+    };
+    let leg = Shape::Capsule {
+        radius: 0.03,
+        half_length: 0.1,
+    };
+    let model = Model::new(&ModelSpec {
+        name: "tumble".to_owned(),
+        base: Base::Floating,
+        links: vec![link("body", CUBE, 1.0), link("leg", leg, 0.3)],
+        joints: vec![JointSpec {
+            name: "hip".to_owned(),
+            parent: "body".to_owned(),
+            child: "leg".to_owned(),
+            origin: Transform::new(Rotation::IDENTITY, v(0.0, 0.0, -0.2)),
+            kind: hinge,
+        }],
+    })
+    .unwrap();
+    let mut world = world(down());
+    world.add_plane(Plane::GROUND, 0.5).unwrap();
+    let turn = UnitQuat::from_rotation_vector(v(0.3, 0.4, 0.1));
+    let id = put(&mut world, model, (turn, v(0.0, 0.0, 0.4)));
+    let robot = world.robot_mut(id);
+    // Empieza más allá de su tope, para que también haya posiciones que arreglar.
+    robot.state_mut().positions[0] = 0.25;
+    let physics = JointPhysics {
+        friction: 0.05 * scale,
+        damping: 0.01 * scale,
+        ..JointPhysics::default()
+    };
+    let (body, leg) = (LinkId::BASE, robot.model().find_link("leg").unwrap());
+    robot.set_joint(leg, physics).unwrap();
+    let pull = Pull {
+        link: body,
+        point: v(0.1, 0.0, 0.1),
+        target: v(0.5, 0.3, 0.3),
+        stiffness: 20.0 * scale,
+        damping: 2.0 * scale,
+        limit: 5.0 * scale,
+    };
+    robot.set_pull(Some(pull)).unwrap();
+    (world, id)
+}
+
+#[test]
+fn only_the_proportions_of_the_masses_matter() {
+    // Multiplicar por una potencia de cuatro no redondea nada, ni en las raíces: tiene que salir igual bit a
+    // bit, también lo que se tarda en resolver cada paso. Nada puede comparar kilos con metros por segundo.
+    let big = 4.0f64.powi(20);
+    let mut worlds = [1.0, big, big.recip()].map(tumble);
+    let mut touched = 0;
+    for step in 0..1500 {
+        for (world, _) in &mut worlds {
+            world.step().unwrap();
+        }
+        let [usual, others @ ..] = &worlds;
+        touched += usual.0.contacts().count();
+        for other in others {
+            let states = [usual, other].map(|(world, id)| world.robot(*id).state());
+            assert_eq!(states[0], states[1], "step {step}");
+            assert_eq!(usual.0.residual(), other.0.residual(), "step {step}");
+        }
+    }
+    assert!(touched > 1000);
+}
+
+#[test]
+fn far_things_are_not_contacts() {
+    // Se acerca diez milímetros por paso: a veinte no cuenta, y a doce sí.
+    let margin = Settings::new(DT).margin;
+    let fast = Some(v(0.0, 0.0, -10.0));
+    let cases = [
+        (None, margin + 1e-3, 0),
+        (None, margin - 1e-3, 1),
+        (fast, 0.02, 0),
+        (fast, 0.012, 1),
+    ];
+    let slab = Collider {
+        shape: Shape::Box {
+            half_size: v(5.0, 5.0, 0.5),
+        },
+        pose: Transform::new(Rotation::IDENTITY, v(0.0, 0.0, -0.5)),
+        friction: 0.5,
+    };
+    // Una bola enorme: lo que mide no puede contar como velocidad.
+    let ball = Shape::Sphere { radius: 3.0 };
+    for (velocity, gap, count) in cases {
+        for solid in [false, true] {
+            let mut world = world(Vec3::ZERO);
+            if solid {
+                world.add_obstacle(slab).unwrap();
+            } else {
+                world.add_plane(Plane::GROUND, 0.5).unwrap();
+            }
+            let place = (UPRIGHT, v(0.0, 0.0, 3.0 + gap));
+            let id = put(&mut world, object("ball", ball, 1.0, 0.5), place);
+            let base = world.robot_mut(id).state_mut().base.as_mut().unwrap();
+            base.velocity.linear = velocity.unwrap_or(Vec3::ZERO);
+            run(&mut world, 1);
+            assert_eq!(world.contacts().count(), count, "{velocity:?} {gap}");
+        }
+    }
+}
+
+#[test]
+fn obstacles_are_the_things_that_do_not_move() {
+    let mut world = world(Vec3::ZERO);
+    let posts = [0.2, 0.7].map(|friction| collider(CUBE, friction));
+    world.add_obstacle(posts[0]).unwrap();
+    world.add_robot(object("ball", BALL, 1.0, 0.5));
+    world.add_obstacle(posts[1]).unwrap();
+    assert_eq!(world.obstacles().collect::<Vec<_>>(), posts);
 }
 
 #[test]
