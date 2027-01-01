@@ -307,3 +307,44 @@ fn every_robot_can_be_shown() {
     can_be_shown(Walk::new(Variety::USUAL).unwrap());
     can_be_shown(Pick::new(Variety::USUAL, Start::Beginning).unwrap());
 }
+
+/// Quien vigila solo mira cuando se le pide, y ve trabajar a los motores.
+fn can_be_watched(mut task: impl Exhibit) {
+    let mut random = Random::new(8, 0);
+    let mut sight = vec![0.0; task.observation_size()];
+    let action = vec![0.5; task.action_size()];
+    for on in [false, true] {
+        task.watch(on);
+        task.reset(&mut random, &mut sight).unwrap();
+        for _ in 0..10 {
+            task.step(&action, &mut random, &mut sight).unwrap();
+        }
+        assert_eq!(
+            task.audit().map(|audit| audit.work > 1e-3),
+            on.then_some(true)
+        );
+    }
+}
+
+#[test]
+fn every_robot_can_be_watched() {
+    can_be_watched(Reach::new(Variety::USUAL).unwrap());
+    can_be_watched(Hop::new(Variety::USUAL).unwrap());
+    can_be_watched(Walk::new(Variety::USUAL).unwrap());
+    can_be_watched(Pick::new(Variety::USUAL, Start::Beginning).unwrap());
+}
+
+#[test]
+fn a_quadruped_is_steered_up_to_what_it_has_learned() {
+    let mut task = Walk::new(Variety::USUAL).unwrap();
+    for (asked, given) in [
+        ((0.4, -0.5), (0.4, -0.5)),
+        ((9.0, 9.0), (0.6, 0.8)),
+        ((-9.0, -9.0), (-0.3, -0.8)),
+    ] {
+        task.steer(asked.0, asked.1);
+        let order = task.order();
+        assert_eq!((order.forward, order.turn), given);
+        assert_eq!(order.sideways, 0.0);
+    }
+}
